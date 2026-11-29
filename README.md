@@ -1,4 +1,3 @@
-
 # USC Advisor AI
 
 Final Project for EE 542 — Fall 2026  
@@ -26,6 +25,7 @@ The goal is to develop a digital academic advising assistant that provides accur
 - **Deterministic grading comparisons:** Compare verified grading policies across courses without relying on LLM-generated interpretations.
 - **Source citations:** Attribute answers to the relevant USC course records, policy documents, or syllabus pages.
 - **Automated synchronization:** Detect academic data changes and rebuild affected retrieval indexes.
+- **Advisor email updates:** Import formatted notices from registered test senders, validate their scope, and use applicable corrections with expandable source citations.
 
 ## System Architecture
 
@@ -267,6 +267,145 @@ Open:
 http://localhost:8501
 
 Keep Ollama, FastAPI, and Streamlit running while using the application.
+
+## Advisor Email Updates (Prototype)
+
+The prototype accepts formatted advisor notices from registered team email accounts. Valid notices are automatically approved by a registration rule and become available to the scoped advising-hours answer path.
+
+### Registered senders
+
+Sender permissions are configured in:
+
+```text
+ingestion/trusted_advisors.json
+```
+
+Each registration specifies:
+
+- `department`: the sender's permitted department.
+- `audience`: `MS` or `Undergraduate`.
+- `enabled`: whether the registration is active.
+
+The current three team accounts simulate ECE MS advisors. The importer rejects notices whose department or audience does not match the sender's registration.
+
+`MS` and the legacy value `Continuing MS students` are treated as the same group.
+
+### Gmail setup
+
+The prototype uses the project inbox:
+
+```text
+usctrojanguide@gmail.com
+```
+
+Place the project's Gmail OAuth client credentials in:
+
+```text
+.secrets/gmail_credentials.json
+```
+
+Connect to the project mailbox:
+
+```powershell
+python -m ingestion.gmail_check
+```
+
+This creates the local Gmail token at:
+
+```text
+.secrets/gmail_token.json
+```
+
+The integration uses the `gmail.readonly` scope. Credentials, tokens, and imported email records are excluded from Git.
+
+### Email format
+
+Send a new email from a registered account to the project inbox.
+
+Subject:
+
+```text
+[AdvisorAI Update] ECE advising hours correction
+```
+
+Body:
+
+```text
+Update-ID: ece-advising-hours-demo
+Department: ECE
+Audience: MS
+Term: Spring 2027
+Effective-From: 2027-01-20
+Effective-Until: 2027-01-22
+Source-URL:
+
+Message:
+ECE advising walk-in hours are available from January 20 through January 22, 2027, from 1:30 to 3:30 p.m. Pacific Time.
+```
+
+This example is a fictional test notice. `Source-URL` is optional. Keep `Message:` on its own line and omit unrelated text or signatures.
+
+### Import notices
+
+Run a single import:
+
+```powershell
+python -m ingestion.import_advisor_emails
+```
+
+Or keep the automatic watcher running in a separate terminal:
+
+```powershell
+python -m ingestion.watch_advisor_emails --interval 15
+```
+
+The watcher runs a check immediately, then waits 15 seconds between completed checks. It retries failed imports with increasing delays and stops with `Ctrl+C`.
+
+Run one watcher at a time. It requires the computer to remain awake and the process to remain running. This is polling, not Gmail push delivery.
+
+### Enable the prototype answer path
+
+Set the following variable in the backend terminal before starting FastAPI:
+
+```powershell
+$env:ALLOW_ADVISOR_EMAIL_DEMO = "1"
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+Set it separately in the frontend terminal before starting Streamlit:
+
+```powershell
+$env:ALLOW_ADVISOR_EMAIL_DEMO = "1"
+python -m streamlit run frontend/app.py
+```
+
+Then ask:
+
+```text
+What are the ECE advising hours on January 20, 2027?
+```
+
+The answer uses the applicable notice and exposes its original text through the expandable `Advisor update` source.
+
+### Validation and revisions
+
+- Only registered, enabled senders can receive automatic approval.
+- Required fields, dates, department, and audience are validated.
+- Automatic approval is recorded separately from human review.
+- Gmail message IDs prevent duplicate imports.
+- Notices are published using atomic file replacement.
+- Applicability depends on department, audience, semester, and the date being asked about.
+- Reusing an `Update-ID` within the same department, audience, semester, and mailbox replaces that notice with its newest accepted revision.
+- The newest revision is selected before checking its effective dates, so an older revision does not reappear outside the replacement's period.
+- Use different update IDs for independent notices that should coexist.
+
+### Current scope
+
+The demonstrated app answer path supports ECE MS advising-hours questions for Spring 2027. Questions outside the supported scope or notice period receive an unavailable-information response.
+
+Imported notices remain fictional prototype data internally. They are stored separately from the general RAG indexes. This workflow does not retrain the language model or yet combine arbitrary advisor notices with general RAG answers.
+
+Existing manually approved notices remain supported.
 
 ## Adding New Syllabi
 

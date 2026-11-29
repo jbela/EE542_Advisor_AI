@@ -3,7 +3,7 @@
 import re
 
 from rag.advisor_updates import get_eligible_updates
-
+from ingestion.advisor_registry import normalize_audience
 
 STOP_WORDS = set("""
 the and for with from that this what when where which how
@@ -174,14 +174,17 @@ def get_demo_advising_response(
     if (
         term_code != "20271"
         or target_department != "ECE"
-        or (audience and audience.casefold() != "continuing ms students")
+        or (
+            audience is not None
+            and normalize_audience(audience) != "MS"
+        )
     ):
         return unavailable
 
     docs = get_email_context(
         question,
         department="ECE",
-        audience="Continuing MS students",
+        audience="MS",
         term="Spring 2027",
         on_date=target_date.isoformat(),
         include_demo=True,

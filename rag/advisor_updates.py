@@ -4,6 +4,10 @@ import argparse
 import json
 from datetime import date, datetime
 from pathlib import Path
+from ingestion.advisor_registry import (
+    load_trusted_advisors,
+    normalize_audience,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 UPDATES_DIR = ROOT / "data" / "processed" / "advisor_updates"
@@ -12,6 +16,37 @@ UPDATES_DIR = ROOT / "data" / "processed" / "advisor_updates"
 def normalized(value):
     return " ".join(str(value).split()).casefold()
 
+def has_valid_approval(record, advisors):
+    if (
+        record.get("status") != "approved"
+        or not record.get("approved_at")
+    ):
+        return False
+
+    method = record.get("approval_method", "manual")
+
+    # Preserve previously reviewed notices.
+    if method == "manual":
+        return bool(record.get("reviewed_by"))
+
+    if method != "trusted_sender":
+        return False
+
+    sender = str(
+        record.get("sender", "")
+    ).strip().lower()
+
+    advisor = advisors.get(sender)
+
+    return bool(
+        advisor
+        and record.get("approved_by_rule")
+        == "registered_advisor_v1"
+        and normalized(record.get("department"))
+        == normalized(advisor["department"])
+        and normalize_audience(record.get("audience"))
+        == advisor["audience"]
+    )
 
 def get_eligible_updates(
     *,
@@ -22,74 +57,112 @@ def get_eligible_updates(
     include_demo=False,
     updates_dir=None,
 ):
-    directory = Path(updates_dir) if updates_dir else UPDATES_DIR
-    target_date = date.fromisoformat(on_date)
+    directory = (
+        Path(updates_dir)
+        if updates_dir
+        else UPDATES_DIR
+    )
 
+    target_date = date.fromisoformat(on_date)
+    target_audience = normalize_audience(audience)
+
+    if target_audience is None:
+        return []
+
+    advisors = load_trusted_advisors()
     latest = {}
 
     for path in sorted(directory.glob("*.json")):
-        record = json.loads(path.read_text(encoding="utf-8"))
+        record = json.loads(
+            path.read_text(encoding="utf-8")
+        )
 
-        if record.get("status") != "approved":
+        if not has_valid_approval(record, advisors):
             continue
 
-        # Require an explicit demo flag and an approval record.
         if not isinstance(record.get("is_demo"), bool):
             continue
+
         if record["is_demo"] and not include_demo:
             continue
-        if not record.get("reviewed_by") or not record.get("approved_at"):
+
+        if (
+            normalized(record.get("department"))
+            != normalized(department)
+        ):
             continue
 
-        if normalized(record.get("department")) != normalized(department):
-            continue
-        if normalized(record.get("audience")) != normalized(audience):
-            continue
-        if normalized(record.get("term")) != normalized(term):
+        if (
+            normalize_audience(record.get("audience"))
+            != target_audience
+        ):
             continue
 
-        # Same Update-ID means a complete replacement within this scope.
-        # Different senders cannot replace each other's updates.
+        if (
+            normalized(record.get("term"))
+            != normalized(term)
+        ):
+            continue
+
+        # The same Update-ID identifies one notice within
+        # the department, audience, and semester.
+        # Registered teammates can submit its corrections.
         key = (
             normalized(record["mailbox"]),
-            normalized(record["sender"]),
             normalized(record["department"]),
-            normalized(record["audience"]),
+            target_audience,
             normalized(record["term"]),
             record["update_id"],
         )
 
-        received = datetime.fromisoformat(record["received_at"])
+        received = datetime.fromisoformat(
+            record["received_at"]
+        )
+
         if received.tzinfo is None:
-            raise ValueError(f"Missing timezone in {path.name}")
+            raise ValueError(
+                f"Missing timezone in {path.name}"
+            )
 
         revision = (
             received,
             record["gmail_message_id"],
         )
 
-        if key not in latest or revision > latest[key][0]:
+        if (
+            key not in latest
+            or revision > latest[key][0]
+        ):
             latest[key] = (revision, record)
 
     results = []
 
-    # Choose the latest approved revision BEFORE checking its date range.
-    # This prevents an old revision from resurfacing after a replacement.
+    # Select the newest revision before checking dates.
+    # An older notice must not reappear outside the
+    # replacement notice's effective period.
     for _, record in latest.values():
-        start = date.fromisoformat(record["effective_from"])
-        end = date.fromisoformat(record["effective_until"])
+        start = date.fromisoformat(
+            record["effective_from"]
+        )
+        end = date.fromisoformat(
+            record["effective_until"]
+        )
 
         if end < start:
-            raise ValueError("Invalid update date range.")
+            raise ValueError(
+                "Invalid update date range."
+            )
 
         if start <= target_date <= end:
             results.append(record)
 
     return sorted(
         results,
-        key=lambda item: (item["update_id"], item["gmail_message_id"]),
+        key=lambda item: (
+            item["update_id"],
+            item["gmail_message_id"],
+        ),
     )
-
 
 def main():
     parser = argparse.ArgumentParser()

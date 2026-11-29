@@ -5,6 +5,8 @@ import base64
 import hashlib
 import json
 import re
+import os
+import tempfile
 from datetime import date, datetime, timezone
 from email import policy
 from email.parser import BytesParser
@@ -15,6 +17,11 @@ from urllib.parse import urlparse
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
+
+from ingestion.advisor_registry import (
+    load_trusted_advisors,
+    normalize_audience,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -114,10 +121,40 @@ def parse_update(body):
     values["message"] = parts[1].strip()
     return values
 
+def save_record_atomic(output_file, record):
+    temporary_path = None
 
-def import_message(service, message_id, allowed_sender):
-    # Use the Gmail message ID for duplicate detection.
-    file_key = hashlib.sha256(message_id.encode("utf-8")).hexdigest()
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=output_file.parent,
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            temporary_path = Path(handle.name)
+
+            json.dump(
+                record,
+                handle,
+                ensure_ascii=False,
+                indent=2,
+            )
+
+            handle.flush()
+            os.fsync(handle.fileno())
+
+        os.replace(temporary_path, output_file)
+
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
+def import_message(service, message_id, advisors):
+    file_key = hashlib.sha256(
+        message_id.encode("utf-8")
+    ).hexdigest()
+
     output_file = OUTPUT_DIR / f"{file_key}.json"
 
     if output_file.exists():
@@ -130,26 +167,61 @@ def import_message(service, message_id, allowed_sender):
     ).execute()
 
     encoded = result["raw"]
-    raw = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
+    raw = base64.urlsafe_b64decode(
+        encoded + "=" * (-len(encoded) % 4)
+    )
     mail = BytesParser(policy=policy.default).parsebytes(raw)
 
-    sender = parseaddr(str(mail.get("From", "")))[1].lower()
-    if sender != allowed_sender:
-        return "other_sender"
+    sender = parseaddr(
+        str(mail.get("From", ""))
+    )[1].strip().lower()
+
+    advisor = advisors.get(sender)
+
+    if advisor is None:
+        return "unregistered_sender"
 
     subject = str(mail.get("Subject", ""))
+
     if "[advisorai update]" not in subject.lower():
         return "other_subject"
 
-    body_part = mail.get_body(preferencelist=("plain",))
-    if body_part is None:
-        raise ValueError("No plain-text body. Send a text-format email.")
+    body_part = mail.get_body(
+        preferencelist=("plain",)
+    )
 
-    update = parse_update(body_part.get_content())
+    if body_part is None:
+        raise ValueError(
+            "No plain-text body. Send a text-format email."
+        )
+
+    body = body_part.get_content()
+    update = parse_update(body)
+
+    department = update["department"].strip().upper()
+    audience = normalize_audience(update["audience"])
+
+    if department != advisor["department"]:
+        raise ValueError(
+            f"{sender} is registered for "
+            f"{advisor['department']}, not {department}."
+        )
+
+    if audience != advisor["audience"]:
+        raise ValueError(
+            f"{sender} is registered for "
+            f"{advisor['audience']}, "
+            f"not {update['audience']}."
+        )
+
+    now = datetime.now(timezone.utc).isoformat()
 
     record = {
         "schema_version": 1,
-        "status": "draft",
+        "status": "approved",
+        "approval_method": "trusted_sender",
+        "approved_by_rule": "registered_advisor_v1",
+        "approved_at": now,
         "is_demo": True,
         "source_type": "advisor_email",
         "mailbox": EXPECTED_ACCOUNT,
@@ -161,54 +233,103 @@ def import_message(service, message_id, allowed_sender):
             int(result["internalDate"]) / 1000,
             tz=timezone.utc,
         ).isoformat(),
-        "imported_at": datetime.now(timezone.utc).isoformat(),
-        "raw_body": body_part.get_content(),
+        "imported_at": now,
+        "raw_body": body,
         **update,
     }
 
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    with output_file.open("x", encoding="utf-8") as handle:
-        json.dump(record, handle, ensure_ascii=False, indent=2)
+    OUTPUT_DIR.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
 
-    print(f"Saved draft: {update['update_id']}")
-    return "saved"
+    save_record_atomic(output_file, record)
 
+    print(f"Auto-approved: {update['update_id']}")
+    print(f"Sender: {sender}")
+    print(f"Message ID: {message_id}")
+
+    return "auto_approved"
 
 def main():
     parser = argparse.ArgumentParser()
+
     parser.add_argument(
         "--sender",
-        required=True,
-        help="Exact email address used to send the test update.",
+        help=(
+            "Optional: process only this registered sender. "
+            "Omit to process all registered senders."
+        ),
     )
+
     args = parser.parse_args()
-    allowed_sender = args.sender.strip().lower()
+    advisors = load_trusted_advisors()
+
+    if args.sender:
+        selected = args.sender.strip().lower()
+
+        if selected not in advisors:
+            parser.error(
+                f"Sender is not registered or enabled: {selected}"
+            )
+
+        advisors = {
+            selected: advisors[selected]
+        }
+
+    if not advisors:
+        parser.error(
+            "No enabled advisors are registered."
+        )
 
     service = get_service()
-
-    # First PoC: inspect up to 20 matching inbox messages.
-    result = service.users().messages().list(
-        userId="me",
-        q='in:inbox subject:"AdvisorAI Update"',
-        maxResults=20,
-    ).execute()
-
     counts = {}
+    page_token = None
 
-    for item in result.get("messages", []):
-        try:
-            outcome = import_message(
-                service, item["id"], allowed_sender
+    while True:
+        query = {
+            "userId": "me",
+            "q": 'in:inbox subject:"AdvisorAI Update"',
+            "maxResults": 100,
+        }
+
+        if page_token:
+            query["pageToken"] = page_token
+
+        result = (
+            service.users()
+            .messages()
+            .list(**query)
+            .execute()
+        )
+
+        for item in result.get("messages", []):
+            try:
+                outcome = import_message(
+                    service,
+                    item["id"],
+                    advisors,
+                )
+            except ValueError as error:
+                print(
+                    f"Invalid update ({item['id']}): {error}"
+                )
+                outcome = "invalid"
+
+            counts[outcome] = (
+                counts.get(outcome, 0) + 1
             )
-        except ValueError as error:
-            print(f"Invalid format ({item['id']}): {error}")
-            outcome = "invalid"
 
-        counts[outcome] = counts.get(outcome, 0) + 1
+        page_token = result.get("nextPageToken")
+
+        if not page_token:
+            break
 
     print("Import summary:", counts)
-    print("Drafts only. Chatbot knowledge has not been updated.")
-
+    print(
+        "Registered-sender updates were validated "
+        "and saved as approved notices."
+    )
 
 if __name__ == "__main__":
     main()

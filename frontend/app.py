@@ -349,6 +349,12 @@ def toggle_answer(state_key):
 
 
 def display_assistant_answer(answer: str, state_key: str):
+    answer = re.sub(
+        r"\*Demo only\s*[-–—]\s*fictional advising notice\.\*",
+        "",
+        answer,
+        flags=re.IGNORECASE,
+    ).strip()
     is_long = (
         len(answer) > 1200
         or answer.count("\n") >= 18
@@ -827,15 +833,22 @@ for message_index, message in enumerate(messages):
                             or "Advising update"
                         )
 
-                        if source.get("is_demo"):
-                            st.caption("DEMO · Fictional test notice")
-
                         st.markdown(f"**{escape(str(title))}**")
 
-                        st.write(
+                        notice_text = (
                             source.get("notice_text")
                             or "Notice content is unavailable."
                         )
+
+                        if source.get("is_demo"):
+                            notice_text = re.sub(
+                                r"^DEMO ONLY\.\s*",
+                                "",
+                                notice_text,
+                                flags=re.IGNORECASE,
+                            )
+
+                        st.write(notice_text)
 
             elif (
                 status not in ("demo", "error")

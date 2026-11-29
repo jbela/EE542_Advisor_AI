@@ -89,9 +89,38 @@ def collect_source(source):
             output_file.read_text(encoding="utf-8")
         )
 
-    if old_data and old_data["content_hash"] == content_hash:
-        print("No changes detected.")
-        return False
+    if old_data:
+        content_unchanged = (
+            old_data.get("content_hash") == content_hash
+        )
+
+        metadata_unchanged = all(
+            old_data.get(key) == source.get(key)
+            for key in (
+                "institution_id",
+                "title",
+                "url",
+                "category",
+            )
+        )
+
+        if content_unchanged and metadata_unchanged:
+            print("No changes detected.")
+            return False
+
+        metadata_unchanged = all(
+            old_data.get(key) == source.get(key)
+            for key in (
+                "institution_id",
+                "title",
+                "url",
+                "category",
+            )
+        )
+
+        if content_unchanged and metadata_unchanged:
+            print("No changes detected.")
+            return False
 
     if old_data:
         timestamp = datetime.now(
@@ -111,6 +140,7 @@ def collect_source(source):
 
     document = {
         "id": source["id"],
+        "institution_id": source["institution_id"],
         "title": source["title"],
         "url": source["url"],
         "category": source["category"],

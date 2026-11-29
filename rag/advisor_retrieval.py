@@ -702,15 +702,30 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
         ]
 
     # Other retrieval routes continue using MiniLM + BM25.
-    # Keep the import lazy so exact lookups do not load embeddings.
+    # Keep imports lazy so exact lookups do not load embeddings.
     from rag.retrieve import retrieve
 
-    results = retrieve(
-        question,
-        top_k=top_k,
-        term_code=term_code,
-        exclude_category="course" if method == "policy" else None,
-    )
+    if method == "policy":
+        from rag.policy_reranker import rerank_policies
+
+        candidates = retrieve(
+            question,
+            top_k=max(20, top_k),
+            term_code=term_code,
+            exclude_category="course",
+        )
+
+        results = rerank_policies(
+            question,
+            candidates,
+            top_k=top_k,
+        )
+    else:
+        results = retrieve(
+            question,
+            top_k=top_k,
+            term_code=term_code,
+        )
 
     return [
         {

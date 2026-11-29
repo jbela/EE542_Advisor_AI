@@ -6,6 +6,10 @@ from pathlib import Path
 
 from ingestion.verified_requirements import apply_verified_requirements
 
+from rag.institution_documents import (
+    load_institution_document,
+    resolve_institution_id,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 COURSES_DIR = ROOT / "data" / "courses"
@@ -29,7 +33,7 @@ def extract_course_codes(question):
     )
 
 
-def _load_course(course_code, term_code, path):
+def _load_course(course_code, term_code, path, institution_id=None):
     """
     Load a course from a specific semester.
 
@@ -37,12 +41,13 @@ def _load_course(course_code, term_code, path):
     without modifying the original USC dataset.
     """
 
-    if not path.is_file():
-        return None
-
-    data = json.loads(
-        path.read_text(encoding="utf-8")
+    data = load_institution_document(
+        path,
+        institution_id=institution_id,
     )
+
+    if data is None:
+        return None
 
     for course in data.get("courses", []):
         if (
@@ -54,6 +59,7 @@ def _load_course(course_code, term_code, path):
         record = {
             **course,
             "term_code": str(term_code),
+            "institution_id": data["institution_id"],
             "source_url": (
                 f"https://classes.usc.edu/term/{term_code}/"
                 f"course/{course_code.replace(' ', '')}"
@@ -69,9 +75,14 @@ def _load_course(course_code, term_code, path):
     return None
 
 
-def lookup_course(course_code, term_code):
-    """Look up a course only in the requested semester."""
+def lookup_course(
+    course_code,
+    term_code,
+    institution_id=None,
+):
+    """Look up a course in the requested semester."""
 
+    institution_id = resolve_institution_id(institution_id)
     term_code = str(term_code)
 
     path = COURSES_DIR / f"ee_{term_code}.json"
@@ -79,16 +90,18 @@ def lookup_course(course_code, term_code):
     return _load_course(
         course_code,
         term_code,
-        path
+        path,
+        institution_id=institution_id,
     )
 
 
-def lookup_course_history(course_code, requested_term):
+def lookup_course_history(course_code, requested_term, institution_id=None):
     """
     Find the latest collected earlier offering.
 
     Never use a future semester as historical evidence.
     """
+    institution_id = resolve_institution_id(institution_id)
 
     requested_term = str(requested_term)
 
@@ -96,7 +109,12 @@ def lookup_course_history(course_code, requested_term):
         COURSES_DIR / f"ee_{requested_term}.json"
     )
 
-    requested_term_checked = requested_path.is_file()
+    requested_term_checked = (
+        load_institution_document(
+            requested_path,
+            institution_id=institution_id,
+        ) is not None
+    )
 
     files = sorted(
         COURSES_DIR.glob("ee_*.json"),
@@ -120,7 +138,8 @@ def lookup_course_history(course_code, requested_term):
         record = _load_course(
             course_code,
             term_code,
-            path
+            path,
+            institution_id=institution_id,
         )
 
         if record is not None:
@@ -133,13 +152,15 @@ def lookup_course_history(course_code, requested_term):
     return None
 
 
-def find_course_offerings(course_code, max_term=None):
+def find_course_offerings(course_code, max_term=None, institution_id=None):
     """
     Return all collected offerings of a course.
 
     Results are ordered from newest to oldest.
     Optionally exclude semesters after max_term.
     """
+
+    institution_id = resolve_institution_id(institution_id)
 
     offerings = []
 
@@ -163,7 +184,8 @@ def find_course_offerings(course_code, max_term=None):
         record = _load_course(
             course_code,
             term_code,
-            path
+            path,
+            institution_id=institution_id,
         )
 
         if record is not None:
@@ -176,33 +198,34 @@ def find_course_offerings(course_code, max_term=None):
 
     return offerings
 
+def get_term_collection_status(
+    term_code,
+    institution_id=None,
+):
+    """Check whether a semester's course dataset exists."""
 
-def get_term_collection_status(term_code):
-    """Check whether a semester's EE data exists locally."""
-
+    institution_id = resolve_institution_id(institution_id)
     term_code = str(term_code)
 
     path = COURSES_DIR / f"ee_{term_code}.json"
 
-    if not path.is_file():
+    data = load_institution_document(
+        path,
+        institution_id=institution_id,
+    )
+
+    if data is None:
         return {
             "term_code": term_code,
             "status": "term_not_collected",
-            "course_count": None
+            "course_count": None,
         }
-
-    data = json.loads(
-        path.read_text(encoding="utf-8")
-    )
 
     return {
         "term_code": term_code,
         "status": "collected",
-        "course_count": len(
-            data.get("courses", [])
-        )
+        "course_count": len(data.get("courses", [])),
     }
-
 
 if __name__ == "__main__":
     question = input("Ask a course question: ")

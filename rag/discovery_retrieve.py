@@ -3,6 +3,9 @@
 import json
 from functools import lru_cache
 from pathlib import Path
+import os
+
+from config.institution_config import load_institution_config
 
 import faiss
 import numpy as np
@@ -90,6 +93,7 @@ def retrieve_discovery(
     question,
     term_code=None,
     top_k=5,
+    institution_id=None,
 ):
     """Retrieve semantically relevant catalog courses."""
 
@@ -99,6 +103,15 @@ def retrieve_discovery(
     manifest = load_manifest()
 
     latest_fingerprint = calculate_discovery_fingerprint()
+
+    if institution_id is None:
+        institution_id = os.getenv(
+            "ADVISOR_INSTITUTION_ID",
+            "usc",
+        )
+
+    config = load_institution_config(institution_id)
+    institution_id = config["institution_id"]
 
     if (
         manifest.get("knowledge_fingerprint")
@@ -136,6 +149,9 @@ def retrieve_discovery(
             continue
 
         document = documents[idx]
+
+        if document.get("institution_id") != institution_id:
+            continue
 
         if document.get("category") != "course":
             continue

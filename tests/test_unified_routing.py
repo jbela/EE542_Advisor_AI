@@ -68,30 +68,77 @@ class TestUnifiedRouting(unittest.TestCase):
         self.assertEqual(results[0]["prerequisites"], record["prerequisites_display"])
         history.assert_not_called()
 
+
     def test_historical_fallback_and_checked_flag(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
-            for term, code in [("20263", "EE 542"), ("20261", "EE 542"), ("20271", "EE 450")]:
+
+            for term, code in [
+                ("20263", "EE 542"),
+                ("20261", "EE 542"),
+                ("20271", "EE 450"),
+            ]:
                 path = folder / f"ee_{term}.json"
-                path.write_text(json.dumps({"courses": [
-                    {"course_code": code, "title": "Intro", "prerequisites_display": []}
-                ]}))
+
+                path.write_text(
+                    json.dumps({
+                        "institution_id": "usc",
+                        "term_code": term,
+                        "courses": [
+                            {
+                                "course_code": code,
+                                "title": "Intro",
+                                "prerequisites_display": [],
+                            }
+                        ],
+                    }),
+                    encoding="utf-8",
+                )
+
             with patch.object(course_lookup, "COURSES_DIR", folder):
-                record = course_lookup.lookup_course_history("EE 542", "20271")
+                record = course_lookup.lookup_course_history(
+                    "EE 542", "20271"
+                )
+
                 self.assertEqual(record["term_code"], "20263")
                 self.assertTrue(record["requested_term_checked"])
-                self.assertIsNone(course_lookup.lookup_course("EE 542", "20271"))
+
+                self.assertIsNone(
+                    course_lookup.lookup_course("EE 542", "20271")
+                )
+
                 (folder / "ee_20271.json").unlink()
-                record = course_lookup.lookup_course_history("EE 542", "20271")
+
+                record = course_lookup.lookup_course_history(
+                    "EE 542", "20271"
+                )
+
                 self.assertFalse(record["requested_term_checked"])
 
     def test_history_never_uses_future_term(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
-            (folder / "ee_20281.json").write_text(json.dumps({"courses": [
-                {"course_code": "EE 542", "title": "Future"}]}))
+
+            (folder / "ee_20281.json").write_text(
+                json.dumps({
+                    "institution_id": "usc",
+                    "term_code": "20281",
+                    "courses": [
+                        {
+                            "course_code": "EE 542",
+                            "title": "Future",
+                        }
+                    ],
+                }),
+                encoding="utf-8",
+            )
+
             with patch.object(course_lookup, "COURSES_DIR", folder):
-                self.assertIsNone(course_lookup.lookup_course_history("EE 542", "20271"))
+                self.assertIsNone(
+                    course_lookup.lookup_course_history(
+                        "EE 542", "20271"
+                    )
+                )
 
     def test_sufficient_prerequisite_question_uses_exact_lookup(self):
         from rag.advisor_retrieval import (

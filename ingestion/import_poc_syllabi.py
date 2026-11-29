@@ -1,8 +1,11 @@
 """Import approved proof-of-concept syllabi and synchronize RAG."""
 
+import hashlib
 import json
+import os
 from pathlib import Path
 
+from config.institution_config import load_institution_config
 from ingestion.import_syllabus import main as import_syllabus
 from rag.sync_index import sync_index
 
@@ -30,8 +33,15 @@ SYLLABI = [
 
 
 def main():
+    config = load_institution_config(
+        os.getenv("ADVISOR_INSTITUTION_ID", "usc")
+    )
+
+    institution_id = config["institution_id"]
+
     print("=" * 60)
-    print("USC ADVISOR AI - SYLLABUS POC IMPORT")
+    print("ADVISOR AI - SYLLABUS POC IMPORT")
+    print("Institution:", config["name"])
     print("=" * 60)
 
     for syllabus in SYLLABI:
@@ -44,12 +54,13 @@ def main():
 
         course_id = syllabus["course"].replace(" ", "").lower()
 
+        section_id = (
+            syllabus["section"].strip().lower().replace(" ", "_")
+        )
+
         output_path = (
             PROCESSED_DIR
-            / (
-                f"{course_id}_{syllabus['term']}"
-                "_unspecified.json"
-            )
+            / f"{course_id}_{syllabus['term']}_{section_id}.json"
         )
 
         if output_path.exists():
@@ -57,24 +68,31 @@ def main():
                 output_path.read_text(encoding="utf-8")
             )
 
+            existing_institution = existing.get("institution_id")
+
+            if existing_institution not in (None, institution_id):
+                raise ValueError(
+                    f"Institution mismatch for {output_path.name}"
+                )
+
+            current_hash = hashlib.sha256(
+                pdf_path.read_bytes()
+            ).hexdigest()
+
             if (
-                existing.get("course_code") == syllabus["course"]
+                existing_institution == institution_id
+                and existing.get("course_code") == syllabus["course"]
                 and existing.get("term_code") == syllabus["term"]
+                and existing.get("section_label") == syllabus["section"]
                 and existing.get("instructor") == syllabus["instructor"]
                 and existing.get("source_file") == syllabus["filename"]
+                and existing.get("file_hash") == current_hash
             ):
-                import hashlib
-
-                current_hash = hashlib.sha256(
-                    pdf_path.read_bytes()
-                ).hexdigest()
-
-                if existing.get("file_hash") == current_hash:
-                    print(
-                        f"Already imported: {syllabus['course']} "
-                        f"({syllabus['term']})"
-                    )
-                    continue
+                print(
+                    f"Already imported: {syllabus['course']} "
+                    f"({syllabus['term']})"
+                )
+                continue
 
         print(
             f"Importing {syllabus['course']} "
@@ -87,6 +105,7 @@ def main():
             "--term", syllabus["term"],
             "--section", syllabus["section"],
             "--instructor", syllabus["instructor"],
+            "--institution", institution_id,
             "--overwrite",
         ])
 

@@ -2,6 +2,18 @@
 
 import re
 
+_TIME_WORDS = r"(?:next|this|the|my|upcoming|following|fall|spring|summer|semester|term|year)\b"
+_TOPIC = re.compile(
+    r"\b(?:interested in|interest in|passionate about|curious about|"
+    r"focus(?:ing)? on|specializ(?:e|ing) in|career in|related to|"
+    r"(?:courses?|classes|take)\s+(?:in|on|about|for|covering))\s+"
+    r"(?!" + _TIME_WORDS + r")[a-z]{3,}"
+)
+
+
+def _names_topic(q):
+    return bool(_TOPIC.search(q))
+
 
 def classify_evidence(question, results):
     """
@@ -40,10 +52,12 @@ def classify_evidence(question, results):
             )
         }
 
+    # A topic ("I'm interested in cloud computing") makes this a discovery
+    # question the catalog can answer; only bare planning needs more context.
     if re.search(
-        r"\b(which|what)\s+courses?\s+should\s+i\s+take\b",
+        r"\b(which|what)\s+(courses?|classes)\s+should\s+i\s+take\b",
         q
-    ):
+    ) and not _names_topic(q):
         return {
             "decision_status": "student_context_required",
             "evidence_sufficient": False,

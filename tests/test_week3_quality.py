@@ -162,6 +162,16 @@ class TestAPIIntegration(unittest.TestCase):
         self.assertEqual(response["decision_status"], "student_context_required")
         model.assert_not_called()
 
+    def test_topic_planning_question_is_not_deflected(self):
+        from rag.evidence_sufficiency import classify_evidence
+        for q in (
+            "I'm interested in cloud computing. Which courses should I take, and what are the prerequisites?",
+            "Which courses should I take for machine learning?",
+        ):
+            self.assertNotEqual(classify_evidence(q, [])["decision_status"], "student_context_required", q)
+        for q in ("Which courses should I take next semester?", "What courses should I take in Spring 2027?"):
+            self.assertEqual(classify_evidence(q, [])["decision_status"], "student_context_required", q)
+
     def test_missing_catalog_has_no_fabricated_citation(self):
         docs = [{"id": "catalog_20253", "title": "Fall 2025 EE catalog", "url": None,
                  "category": "course", "retrieval_method": "historical_catalog",

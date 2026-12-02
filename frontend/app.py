@@ -11,6 +11,11 @@ from zoneinfo import ZoneInfo
 import requests
 import streamlit as st
 
+from frontend.advisor_panel import (
+    advisor_avatar, get_profile,
+    render_advisor_picker, render_review_request,
+)
+
 
 # ----------------------------------
 # Page Configuration
@@ -81,6 +86,123 @@ st.markdown(
         .stButton > button:hover {
             border-color: var(--usc-cardinal);
             color: var(--usc-cardinal);
+        }
+
+        .st-key-chat_mode_switch [data-testid="stButtonGroup"] {
+            width: 100%;
+            gap: 0;
+            padding: 4px;
+            border-radius: 999px;
+            background: #F5E8E8;
+            flex-wrap: nowrap;
+        }
+
+        .st-key-chat_mode_switch button {
+            flex: 1 1 0;
+            min-width: 0;
+            min-height: 44px;
+            padding: 0.45rem 0.8rem;
+            border: 1px solid transparent !important;
+            border-radius: 999px !important;
+            background: transparent !important;
+            color: #990000 !important;
+            box-shadow: none;
+            margin: 0 !important;
+        }
+
+        .st-key-chat_mode_switch [role="radiogroup"] {
+            width: 100%;
+            gap: 0;
+        }
+
+        .st-key-chat_mode_switch button p {
+            white-space: nowrap;
+            font-weight: 600;
+        }
+
+        .st-key-chat_mode_switch button[aria-pressed="true"],
+        .st-key-chat_mode_switch button[aria-checked="true"],
+        .st-key-chat_mode_switch button[data-selected],
+        .st-key-chat_mode_switch button[data-testid="stBaseButton-segmented_controlActive"] {
+            background: #990000 !important;
+            border-color: #990000 !important;
+            color: #FFFFFF !important;
+            box-shadow: 0 2px 5px rgba(153, 0, 0, 0.12);
+        }
+
+        .st-key-chat_mode_switch button:focus-visible {
+            outline: 2px solid #990000;
+            outline-offset: 2px;
+        }
+
+        div[class*="st-key-advisor_identity_"] button {
+            height: 28px !important;
+            min-height: 28px !important;
+            padding: 0 0.6rem !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            border: 1px solid #E8E0D7 !important;
+            border-radius: 999px !important;
+            background: #FFFFFF !important;
+            color: #990000 !important;
+        }
+
+        div[class*="st-key-advisor_identity_"] button > div,
+        div[class*="st-key-advisor_identity_"] button [data-testid="stMarkdownContainer"] {
+            height: 100% !important;
+            display: flex !important;
+            align-items: center !important;
+            margin: 0 !important;
+            padding-top: 0 !important;
+            padding-bottom: 0 !important;
+        }
+
+        div[class*="st-key-advisor_identity_"] button p {
+            font-size: 0.74rem !important;
+            line-height: 1 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            white-space: nowrap;
+        }
+
+        div[class*="st-key-advisor_identity_"] button:hover {
+            background: #FFF5F0 !important;
+            border-color: #990000 !important;
+        }
+
+        .usc-current-mode {
+            min-height: 44px;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            flex-wrap: wrap;
+            gap: 7px;
+            line-height: 1.4;
+        }
+
+        .usc-current-mode-label {
+            color: #808080;
+            font-size: 0.9rem;
+        }
+
+        .usc-current-mode-value {
+            color: #990000;
+            font-size: 1rem;
+            font-weight: 600;
+        }
+
+        div[class*="st-key-review_"][class*="_open"] button {
+            height: 36px !important;
+            min-height: 36px !important;
+            padding: 0 0.85rem !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+        }
+
+        div[class*="st-key-review_"][class*="_open"] button p {
+            margin: 0 !important;
+            line-height: 1.2 !important;
         }
 
         button[kind="primary"],
@@ -393,6 +515,8 @@ def make_chat():
     return {
         "title": "New conversation",
         "messages": [],
+        "mode": "Fast",
+        "advisor_id": None,
         "created_at": datetime.now(APP_TIMEZONE).isoformat(),
     }
 
@@ -436,6 +560,8 @@ def current_chat():
 
 def new_chat():
     if not current_chat()["messages"]:
+        current_chat().update(mode="Fast", advisor_id=None, show_advisors=False)
+        st.session_state.pop(f"mode_{st.session_state.active_chat_id}", None)
         return
 
     chat_id = uuid.uuid4().hex
@@ -487,6 +613,9 @@ def get_api_response(question: str) -> dict:
             "answer": data["answer"],
             "sources": sources,
             "status": data.get("status", "unknown"),
+            "decision_status": data.get("decision_status"),
+            "missing_citations": data.get("missing_citations", False),
+            "invalid_citations": data.get("invalid_citations", []),
         }
 
     except (requests.exceptions.RequestException, ValueError) as e:
@@ -552,41 +681,129 @@ with st.sidebar:
 
 
 # ----------------------------------
-# Main Header
+# Main Header and Conversation Mode
 # ----------------------------------
-logo_col, title_col, button_col = st.columns(
-    [1.2, 5.5, 1.3],
+chat = current_chat()
+chat.setdefault("mode", "Fast")
+chat.setdefault("advisor_id", None)
+logo_html = ""
+if LOGO_PATH.is_file():
+    logo_data = base64.b64encode(LOGO_PATH.read_bytes()).decode("ascii")
+    logo_html = (
+        f'<img src="data:image/png;base64,{logo_data}" alt="USC logo" '
+        'style="width:64px;height:auto;flex-shrink:0;">'
+    )
+title_col, mode_col, new_chat_col = st.columns(
+    [1.5, 1.1, 0.55],
+    gap="medium",
     vertical_alignment="center",
 )
 
-with logo_col:
-    if LOGO_PATH.is_file():
-        logo_data = base64.b64encode(
-            LOGO_PATH.read_bytes()
-        ).decode("ascii")
-
-        st.html(
-            f'<img src="data:image/png;base64,{logo_data}" '
-            f'alt="USC logo" '
-            f'style="width:90px;height:auto;display:block;">'
-        )
-    else:
-        st.markdown("### USC")
-
 with title_col:
-    st.title("USC Trojan Guide", anchor=False)
-    st.caption(
-        "Your AI-powered Academic Advising Assistant"
+    st.html(f"""
+        <div style="display:flex;align-items:center;gap:14px;">
+            {logo_html}
+            <div style="min-width:0;">
+                <h1 style="margin:0;color:#990000;
+                    font-size:clamp(1.4rem,2.5vw,2rem);line-height:1.2;">
+                    USC Trojan Guide
+                </h1>
+                <p style="margin:8px 0 0;color:#808080;
+                    font-size:14px;line-height:1.4;">
+                    Your AI-powered Academic Advising Assistant
+                </p>
+            </div>
+        </div>
+    """)
+
+with mode_col:
+    if chat["messages"]:
+        mode = chat["mode"]
+        st.html(f'''
+            <div class="usc-current-mode" role="status">
+                <span class="usc-current-mode-label">Mode:</span>
+                <span class="usc-current-mode-value">{escape(mode)}</span>
+            </div>
+        ''')
+    else:
+        with st.container(key="chat_mode_switch"):
+            mode = st.segmented_control(
+                "Chat mode",
+                ["Fast", "Personal Advisor"],
+                selection_mode="single",
+                default=chat["mode"],
+                required=True,
+                key=f"mode_{st.session_state.active_chat_id}",
+                label_visibility="collapsed",
+                width="stretch",
+            )
+
+with new_chat_col:
+    st.button(
+        "New Chat",
+        icon=":material/add:",
+        key="new_chat_button",
+        width="stretch",
+        type="primary",
+        on_click=new_chat,
     )
 
-with button_col:
-    if st.button(
-        "＋ New Chat",
-        type="primary",
-        key="new_chat_button",
+chat["mode"] = mode
+selected_profile = get_profile(chat.get("advisor_id")) if mode == "Personal Advisor" else None
+if mode == "Personal Advisor":
+    has_personal_answer = bool(
+        chat["messages"]
+        and chat["messages"][-1].get("role") == "assistant"
+        and chat["messages"][-1].get("mode") == "Personal Advisor"
+    )
+    if selected_profile:
+        with st.container(
+            horizontal=True,
+            vertical_alignment="center",
+            gap="small",
+            key=f"advisor_identity_initial_{st.session_state.active_chat_id}",
+        ):
+            advisor_label = (
+                f"{selected_profile['name']} · AI assistant · "
+                f"{selected_profile['style_label']}"
+            )
+            st.html(
+                '<div style="color:#000000 !important;'
+                'font-size:0.875rem;line-height:1.4;'
+                'min-height:28px;display:flex;align-items:center;">'
+                f'<span><strong>{escape(selected_profile["name"])}</strong>'
+                ' · AI assistant · '
+                f'{escape(selected_profile["style_label"])}</span></div>',
+                width="content",
+            )
+            if not has_personal_answer and st.button(
+                "Change advisor", key="change_initial_advisor", width="content"
+            ):
+                chat["show_advisors"] = not chat.get("show_advisors", False)
+
+    if selected_profile is None or (
+        not has_personal_answer and chat.get("show_advisors")
     ):
-        new_chat()
-        st.rerun()
+        st.subheader("Find your advisor", anchor=False)
+        st.caption(
+            "Choose the advisor whose AI assistant "
+            "you would like to chat with."
+        )
+        chosen = render_advisor_picker(
+            f"chat_{st.session_state.active_chat_id}",
+            chat.get("advisor_id"),
+        )
+        if chosen:
+            chat["advisor_id"] = chosen
+            chat["show_advisors"] = False
+            st.rerun()
+else:
+    st.caption(
+        "Concise, neutral answers. "
+        "You can request an advisor's review when needed."
+    )
+
+can_send = mode == "Fast" or selected_profile is not None
 
 
 # ----------------------------------
@@ -618,6 +835,7 @@ for i, (label, question) in enumerate(example_questions):
         if st.button(
             label,
             key=f"example_{i}",
+            disabled=not can_send,
             use_container_width=True,
         ):
             selected_question = question
@@ -652,11 +870,19 @@ if not messages:
 # Display Chat History + Source Chips
 # ----------------------------------
 for message_index, message in enumerate(messages):
-    avatar = (
-        ASSISTANT_AVATAR
-        if message["role"] == "assistant"
-        else USER_AVATAR
+    is_latest_answer = (
+        message["role"] == "assistant"
+        and message_index == len(messages) - 1
     )
+    can_change_advisor = mode == "Personal Advisor" and is_latest_answer
+    review_prefix = f"review_{st.session_state.active_chat_id}_{message_index}"
+    if message["role"] == "assistant":
+        avatar = (
+            advisor_avatar(message.get("advisor_id"), ASSISTANT_AVATAR)
+            if message.get("mode") == "Personal Advisor" else ASSISTANT_AVATAR
+        )
+    else:
+        avatar = USER_AVATAR
 
     with st.chat_message(
         message["role"],
@@ -665,6 +891,35 @@ for message_index, message in enumerate(messages):
         content = message["content"]
 
         if message["role"] == "assistant":
+            if message.get("mode") == "Personal Advisor":
+                speaker = get_profile(message.get("advisor_id"))
+                with st.container(
+                    horizontal=True,
+                    vertical_alignment="center",
+                    gap="small",
+                    key=f"advisor_identity_{st.session_state.active_chat_id}_{message_index}",
+                ):
+                    speaker_label = (
+                        f"{speaker['name']} · AI assistant"
+                        if speaker else "AI assistant"
+                    )
+                    st.html(
+                        '<div style="color:#000000 !important;'
+                        'font-size:0.875rem;line-height:1.4;'
+                        'min-height:28px;display:flex;align-items:center;">'
+                        f'<span style="font-weight:600;">{escape(speaker_label)}</span></div>',
+                        width="content",
+                    )
+                    if can_change_advisor and st.button(
+                        "Change advisor",
+                        key=f"{review_prefix}_change",
+                        width="content",
+                    ):
+                        message["show_advisor_picker"] = not message.get(
+                            "show_advisor_picker", False
+                        )
+            if message.get("status") == "ui_demo":
+                st.caption("Demo conversation")
             content, sources = prepare_display_citations(
                 content, message.get("sources")
             )
@@ -858,13 +1113,49 @@ for message_index, message in enumerate(messages):
                     "No supporting sources available yet."
                 )
 
+            original_question = next(
+                (item["content"] for item in reversed(messages[:message_index]) if item["role"] == "user"),
+                "",
+            )
+            if original_question:
+                review_context = [
+                    {"role": item["role"], "content": item["content"]}
+                    for item in messages[:message_index + 1]
+                ]
+                render_review_request(
+                    message,
+                    original_question,
+                    review_context,
+                    review_prefix,
+                    allow_advisor_change=can_change_advisor,
+                )
+
+    if can_change_advisor:
+        if message.get("show_advisor_picker"):
+            with st.container(border=True):
+                st.markdown("**Choose your advisor**")
+                chosen = render_advisor_picker(
+                    f"{review_prefix}_change_picker", chat.get("advisor_id")
+                )
+                if chosen:
+                    chat["advisor_id"] = chosen
+                    if message.get("review_open") and not message.get("review_preview"):
+                        message["review_advisor_id"] = chosen
+                    message["show_advisor_picker"] = False
+                    st.rerun()
+
+        current_advisor = get_profile(chat.get("advisor_id"))
+        if current_advisor:
+            st.caption(f"Current advisor: {current_advisor['name']}")
+
 
 # ----------------------------------
 # Chat Input
 # ----------------------------------
 with st.bottom:
     user_input = st.chat_input(
-        " How can I help you today ..."
+        "Ask your question..." if can_send else "Choose an advisor above to start chatting...",
+        disabled=not can_send,
     )
 
     st.caption(
@@ -872,9 +1163,10 @@ with st.bottom:
         "Please confirm important information with official USC sources."
     )
 
-prompt = user_input or selected_question
+prompt = (user_input or selected_question) if can_send else None
 
 if prompt:
+    chat["show_advisors"] = False
     if not messages:
         chat["title"] = (
             prompt[:35] + "..."
@@ -890,6 +1182,7 @@ if prompt:
     with st.chat_message("user", avatar=USER_AVATAR):
         st.markdown(prompt)
 
+    response_advisor_id = chat.get("advisor_id") if mode == "Personal Advisor" else None
     with st.spinner("USC Trojan Guide is thinking..."):
         result = get_api_response(prompt)
 
@@ -898,6 +1191,11 @@ if prompt:
         "content": result["answer"],
         "sources": result["sources"],
         "status": result["status"],
+        "decision_status": result.get("decision_status"),
+        "missing_citations": result.get("missing_citations", False),
+        "invalid_citations": result.get("invalid_citations", []),
+        "mode": mode,
+        "advisor_id": response_advisor_id,
     })
 
     st.rerun()

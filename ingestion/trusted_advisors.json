@@ -1,0 +1,17 @@
+{
+  "herreroe@usc.edu": {
+    "department": "ECE",
+    "audience": "MS",
+    "enabled": true
+  },
+  "jiabelan@usc.edu": {
+    "department": "ECE",
+    "audience": "MS",
+    "enabled": true
+  },
+  "eunsungr@usc.edu": {
+    "department": "ECE",
+    "audience": "MS",
+    "enabled": true
+  }
+}

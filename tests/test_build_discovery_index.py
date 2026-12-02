@@ -15,6 +15,7 @@ class TestBuildDiscoveryIndex(unittest.TestCase):
             path = Path(directory) / "ee_20271.json"
 
             data = {
+                "institution_id": "usc",
                 "term_code": "20271",
                 "source_url": (
                     "https://classes.usc.edu/term/20271/"

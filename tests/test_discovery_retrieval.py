@@ -13,6 +13,8 @@ class TestDiscoveryRetrieval(unittest.TestCase):
     def setUp(self):
         self.documents = [
             {
+                "institution_id": "usc",
+                "document_type": "course",
                 "document_id": "course_20271_1",
                 "chunk_id": "course_20271_1",
                 "course_code": "EE 250",
@@ -23,6 +25,8 @@ class TestDiscoveryRetrieval(unittest.TestCase):
                 "text": "Distributed systems and networking",
             },
             {
+                "institution_id": "usc",
+                "document_type": "course",
                 "document_id": "course_20253_2",
                 "chunk_id": "course_20253_2",
                 "course_code": "EE 250",
@@ -33,6 +37,8 @@ class TestDiscoveryRetrieval(unittest.TestCase):
                 "text": "Distributed systems and networking",
             },
             {
+                "institution_id": "usc",
+                "document_type": "course",
                 "document_id": "course_20271_3",
                 "chunk_id": "course_20271_3",
                 "course_code": "EE 547",
@@ -43,6 +49,7 @@ class TestDiscoveryRetrieval(unittest.TestCase):
                 "text": "Cloud platforms and deployment",
             },
         ]
+
 
         self.manifest = {
             "version": "test_version",

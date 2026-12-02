@@ -4,6 +4,9 @@ import argparse
 import hashlib
 import json
 import re
+import os
+
+from config.institution_config import load_institution_config
 from pathlib import Path
 
 from pypdf import PdfReader
@@ -20,8 +23,11 @@ def main(argv=None):
     parser.add_argument("--section", default="Unspecified")
     parser.add_argument("--instructor", default=None)
     parser.add_argument("--url", default=None)
+    parser.add_argument("--institution", default=os.getenv("ADVISOR_INSTITUTION_ID", "usc"))
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args(argv)
+    config = load_institution_config(args.institution)
+    institution_id = config["institution_id"]
 
     match = re.fullmatch(
         r"\s*([A-Za-z]{2,5})[\s-]*(\d{3}[A-Za-z]?)\s*",
@@ -69,7 +75,9 @@ def main(argv=None):
 
     semester = {"1": "Spring", "2": "Summer", "3": "Fall"}[args.term[-1]]
     document = {
+        "institution_id": institution_id,
         "id": f"syllabus_{document_key}",
+
         "title": (
             f"{course_code} — {semester} {args.term[:4]} — "
             f"{section_label} Syllabus"

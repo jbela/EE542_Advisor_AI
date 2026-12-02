@@ -90,17 +90,30 @@ class TestVerifiedRequirements(unittest.TestCase):
             "UNVERIFIED"
         )
 
-
     def _course_fixture(self, directory):
         """Use a minimal collected snapshot; Git excludes generated datasets."""
         records = {
+            "institution_id": "usc",
             "term_code": "20271",
             "courses": [
-                {"course_code": "EE 562", "title": "Random Processes in Engineering", "prerequisites_display": None},
-                {"course_code": "EE 597", "title": "Wireless Networks", "prerequisites_display": None},
+                {
+                    "course_code": "EE 562",
+                    "title": "Random Processes in Engineering",
+                    "prerequisites_display": None,
+                },
+                {
+                    "course_code": "EE 597",
+                    "title": "Wireless Networks",
+                    "prerequisites_display": None,
+                },
             ],
         }
-        (directory / "ee_20271.json").write_text(json.dumps(records), encoding="utf-8")
+
+        (directory / "ee_20271.json").write_text(
+            json.dumps(records),
+            encoding="utf-8",
+        )
+
 
     def test_ee562_nested_prerequisites(self):
         from rag import course_lookup

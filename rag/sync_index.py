@@ -55,3 +55,6 @@ def sync_index():
         "version": published["version"],
         "knowledge_fingerprint": latest_fingerprint
     }
+
+if __name__ == "__main__":
+    print(sync_index())

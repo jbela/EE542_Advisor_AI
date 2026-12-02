@@ -1,0 +1,32 @@
+[
+  {
+    "id": "daniel-brooks",
+    "name": "Daniel Brooks",
+    "hometown": "Seattle, United States",
+    "style_label": "Concise and structured",
+    "title": "Undergraduate Academic Advisor",
+    "department": "ECE Department",
+    "pronouns": "he/him",
+    "is_demo": true
+  },
+  {
+    "id": "jennie-park",
+    "name": "Jennie Park",
+    "hometown": "Seoul, South Korea",
+    "style_label": "Warm and step-by-step",
+    "title": "Graduate Academic Advisor",
+    "department": "ECE Department",
+    "pronouns": "she/her",
+    "is_demo": true
+  },
+  {
+    "id": "arjun-patel",
+    "name": "Arjun Patel",
+    "hometown": "Mumbai, India",
+    "style_label": "Encouraging and practical",
+    "title": "Undergraduate Academic Advisor",
+    "department": "ECE Department",
+    "pronouns": "he/him",
+    "is_demo": true
+  }
+]

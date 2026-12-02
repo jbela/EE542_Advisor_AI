@@ -10,6 +10,11 @@ from rag.index_publisher import publish_index
 from rag.knowledge_fingerprint import calculate_fingerprint
 from ingestion.verified_requirements import apply_verified_requirements
 
+import os
+
+from config.institution_config import load_institution_config
+from rag.document_metadata import normalize_document_metadata
+
 # --------------------------------------------------
 # Project configuration
 # --------------------------------------------------
@@ -134,8 +139,39 @@ def chunk_syllabus_text(text, chunk_size=180, overlap=30):
 # Process USC academic and policy documents
 # --------------------------------------------------
 
+
 def load_policy_documents():
-    """Load previously collected USC academic documents."""
+    """Load policies using validated institution and source metadata."""
+
+    institution_id = os.getenv(
+        "ADVISOR_INSTITUTION_ID",
+        "usc",
+    )
+
+    config = load_institution_config(institution_id)
+
+    sources_path = ROOT / config["sources_file"]
+
+    sources = json.loads(
+        sources_path.read_text(encoding="utf-8")
+    )
+
+    source_map = {}
+
+    for source in sources:
+        source_id = source["id"]
+
+        if source_id in source_map:
+            raise ValueError(
+                f"Duplicate configured source: {source_id}"
+            )
+
+        if source.get("institution_id") != config["institution_id"]:
+            raise ValueError(
+                f"Source institution mismatch: {source_id}"
+            )
+
+        source_map[source_id] = source
 
     documents = []
 
@@ -144,22 +180,47 @@ def load_policy_documents():
             file.read_text(encoding="utf-8")
         )
 
+        source_id = data["id"]
+
+        if source_id not in source_map:
+            raise ValueError(
+                f"Unconfigured source found: {source_id}"
+            )
+
+        source = source_map[source_id]
+
+        for field in ("institution_id", "url", "category"):
+            if data.get(field) != source.get(field):
+                raise ValueError(
+                    f"Source metadata mismatch: {source_id}, {field}"
+                )
+
+        metadata = normalize_document_metadata(
+            data,
+            institution_id=data["institution_id"],
+        )
+
         chunks = chunk_text(data["text"])
 
         for i, chunk in enumerate(chunks):
             documents.append({
-                "chunk_id": f"{data['id']}_{i}",
-                "document_id": data["id"],
+                "chunk_id": f"{source_id}_{i}",
+                "document_id": source_id,
                 "text": chunk,
                 "title": data["title"],
                 "url": data["url"],
                 "category": data["category"],
-                "retrieved_at": data.get("retrieved_at")
+                "retrieved_at": data.get("retrieved_at"),
+                "institution_id": metadata["institution_id"],
+                "document_type": metadata["document_type"],
+                "academic_level": metadata["academic_level"],
+                "department": metadata["department"],
+                "effective_date": metadata["effective_date"],
+                "published_date": metadata["published_date"],
+                "content_hash": metadata["content_hash"],
             })
 
-        print(
-            f"{data['title']}: {len(chunks)} chunks"
-        )
+        print(f"{data['title']}: {len(chunks)} chunks")
 
     return documents
 
@@ -180,6 +241,20 @@ def load_course_documents():
 
         term_code = str(dataset["term_code"])
         source_url = dataset["source_url"]
+
+        institution_id = dataset.get("institution_id")
+
+        if not isinstance(institution_id, str) or not institution_id:
+            raise ValueError(
+                f"Missing institution ID: {file.name}"
+            )
+
+        config = load_institution_config(institution_id)
+
+        if config["institution_id"] != institution_id:
+            raise ValueError(
+                f"Institution mismatch: {file.name}"
+            )
 
         count = 0
 
@@ -270,6 +345,10 @@ def load_course_documents():
             )
 
             documents.append({
+                "institution_id": institution_id,
+                "document_type": "course",
+                "academic_level": None,
+                "department": dataset.get("program"),
                 "chunk_id": document_id,
                 "document_id": document_id,
                 "text": text,
@@ -298,6 +377,25 @@ def load_syllabus_documents():
     for file in sorted(SYLLABI_DIR.glob("*.json")):
         data = json.loads(file.read_text(encoding="utf-8"))
 
+        institution_id = data.get("institution_id")
+
+        if not isinstance(institution_id, str) or not institution_id:
+            raise ValueError(
+                f"Missing syllabus institution ID: {file.name}"
+            )
+
+        config = load_institution_config(institution_id)
+
+        if config["institution_id"] != institution_id:
+            raise ValueError(
+                f"Syllabus institution mismatch: {file.name}"
+            )
+
+        metadata = normalize_document_metadata(
+            data,
+            institution_id=institution_id,
+        )
+
         for page in data["pages"]:
             page_number = page["page_number"]
             text = page["text"].strip()
@@ -309,6 +407,11 @@ def load_syllabus_documents():
                 section_name = item["section"]
                 chunk = item["text"]
                 documents.append({
+                    "institution_id": metadata["institution_id"],
+                    "document_type": metadata["document_type"],
+                    "academic_level": metadata["academic_level"],
+                    "department": metadata["department"],
+                    "content_hash": metadata["content_hash"],
                     "chunk_id": (
                         f"{data['id']}_p{page_number}_{i}"
                     ),
@@ -340,6 +443,7 @@ def load_syllabus_documents():
         )
 
     return documents
+
 
 # --------------------------------------------------
 # Build and publish FAISS index

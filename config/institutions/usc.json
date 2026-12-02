@@ -1,0 +1,31 @@
+{
+  "institution_id": "usc",
+  "name": "University of Southern California",
+  "abbreviation": "USC",
+  "academic_levels": [
+    "undergraduate",
+    "graduate"
+  ],
+  "departments": [
+    {
+      "id": "ece",
+      "name": "Electrical and Computer Engineering",
+      "course_prefixes": [
+        "EE"
+      ]
+    }
+  ],
+  "sources_file": "ingestion/sources.json",
+  "retrieval": {
+    "semantic_search": true,
+    "keyword_search": true,
+    "metadata_filtering": true,
+    "reranking": true
+  },
+  "advising": {
+    "require_sources": true,
+    "verify_policy_scope": true,
+    "verify_effective_dates": true,
+    "allow_unverified_approvals": false
+  }
+}

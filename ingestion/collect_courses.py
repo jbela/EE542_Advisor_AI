@@ -1,6 +1,9 @@
 import requests
 import json
 import hashlib
+import os
+
+from config.institution_config import load_institution_config
 
 from pathlib import Path
 from datetime import datetime, timezone
@@ -90,6 +93,9 @@ def save_course_data(data):
         raise ValueError("No courses found in response")
 
     term_code = str(data["termCode"])
+    institution_id = os.getenv("ADVISOR_INSTITUTION_ID", "usc")
+    config = load_institution_config(institution_id)
+    institution_id = config["institution_id"]
 
     academic_hash = calculate_academic_hash(courses)
     operational_hash = calculate_operational_hash(courses)
@@ -99,6 +105,7 @@ def save_course_data(data):
 
     output = {
         "term_code": term_code,
+        "institution_id": institution_id,
         "school": data.get("schoolPrefix"),
         "program": data.get("programPrefix"),
         "collected_at": datetime.now(
@@ -130,7 +137,21 @@ def save_course_data(data):
             file_path.read_text(encoding="utf-8")
         )
 
-        if old.get("content_hash") == output["content_hash"]:
+        content_unchanged = (
+            old.get("content_hash") == output["content_hash"]
+        )
+
+        metadata_unchanged = all(
+            old.get(key) == output.get(key)
+            for key in (
+                "institution_id",
+                "school",
+                "program",
+                "source_url",
+            )
+        )
+
+        if content_unchanged and metadata_unchanged:
             print(f"No changes detected for {term_code}")
 
             return {

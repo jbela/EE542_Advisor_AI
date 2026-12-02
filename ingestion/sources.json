@@ -1,72 +1,84 @@
 [
   {
     "id": "ece_undergraduate",
+    "institution_id": "usc",
     "title": "USC ECE Undergraduate Program",
     "url": "https://minghsiehece.usc.edu/academics/bs/",
     "category": "undergraduate"
   },
   {
     "id": "ece_graduate",
+    "institution_id": "usc",
     "title": "USC ECE Graduate Program",
     "url": "https://minghsiehece.usc.edu/academics/ms/master-of-science-electrical-engineering-program-details/",
     "category": "graduate"
   },
   {
     "id": "ois_international",
+    "institution_id": "usc",
     "title": "USC Office of International Services",
     "url": "https://ois.usc.edu/",
     "category": "international"
   },
   {
     "id": "usc_registration",
+    "institution_id": "usc",
     "title": "USC Registration Services",
     "url": "https://arr.usc.edu/registration-services/",
     "category": "shared"
   },
   {
     "id": "ece_bs_details",
+    "institution_id": "usc",
     "title": "USC ECE Undergraduate Degree Details",
     "url": "https://minghsiehece.usc.edu/academics/bs/program-details-abet/",
     "category": "undergraduate"
   },
   {
     "id": "ece_ms_registration",
+    "institution_id": "usc",
     "title": "USC ECE Master's Registration",
     "url": "https://minghsiehece.usc.edu/students/registration/master-of-science/",
     "category": "graduate"
   },
   {
     "id": "ois_maintaining_status",
+    "institution_id": "usc",
     "title": "USC OIS Maintaining Status",
     "url": "https://ois.usc.edu/maintaining-status/guidelines-maintaining-status/",
     "category": "international"
   },
   {
     "id": "ois_reduced_course_load",
+    "institution_id": "usc",
     "title": "USC OIS Reduced Course Load",
     "url": "https://ois.usc.edu/maintaining-status/reduced-course-load/",
     "category": "international"
   },
   {
     "id": "usc_degree_progress",
+    "institution_id": "usc",
     "title": "USC Degree Progress",
     "url": "https://arr.usc.edu/degree-progress/",
     "category": "shared"
   },
   {
     "id": "usc_registration_calendar",
+    "institution_id": "usc",
     "title": "USC Registration Calendar",
     "url": "https://arr.usc.edu/registration-calendar/",
     "category": "shared"
   },
   {
     "id": "osas_how_to_register",
+    "institution_id": "usc",
     "title": "USC OSAS When and How to Register",
     "url": "https://osas.usc.edu/new-students/when-how-to-register/",
     "category": "shared"
   },
   {
     "id": "osas_accommodation_information",
+    "institution_id": "usc",
     "title": "USC OSAS Accommodation Information",
     "url": "https://osas.usc.edu/current-students/accommodation-information/",
     "category": "shared"

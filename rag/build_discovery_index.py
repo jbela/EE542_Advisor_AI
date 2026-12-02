@@ -9,6 +9,7 @@ import numpy as np
 from sentence_transformers import SentenceTransformer
 
 from rag.index_publisher import publish_index
+from config.institution_config import load_institution_config
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,6 +59,20 @@ def load_discovery_documents(courses_dir=None):
         term_code = str(dataset["term_code"])
         source_url = dataset.get("source_url")
 
+        institution_id = dataset.get("institution_id")
+
+        if not isinstance(institution_id, str) or not institution_id:
+            raise ValueError(
+                f"Missing institution ID: {path.name}"
+            )
+
+        config = load_institution_config(institution_id)
+
+        if config["institution_id"] != institution_id:
+            raise ValueError(
+                f"Institution mismatch: {path.name}"
+            )
+
         for course in dataset["courses"]:
             code = course.get("course_code")
             title = course.get("title")
@@ -78,6 +93,8 @@ def load_discovery_documents(courses_dir=None):
 
             documents.append({
                 "chunk_id": document_id,
+                "institution_id": institution_id,
+                "document_type": "course",
                 "document_id": document_id,
                 "text": build_course_text(course),
                 "title": f"{code} - {title}",
@@ -107,10 +124,12 @@ def calculate_discovery_fingerprint(courses_dir=None):
     payload = [
         {
             "chunk_id": doc["chunk_id"],
+            "institution_id": doc["institution_id"],
+            "document_type": doc["document_type"],
             "text": doc["text"],
             "term_code": doc["term_code"],
             "title": doc["title"],
-            "url": doc["url"]
+            "url": doc["url"],
         }
         for doc in documents
     ]

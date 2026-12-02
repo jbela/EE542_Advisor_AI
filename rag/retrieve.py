@@ -2,7 +2,9 @@
 import json
 import re
 from pathlib import Path
+import os
 
+from config.institution_config import load_institution_config
 import faiss
 import numpy as np
 from rank_bm25 import BM25Okapi
@@ -74,101 +76,124 @@ tokenized_corpus = [
 bm25 = BM25Okapi(tokenized_corpus)
 
 
-def retrieve(question, top_k=5, category=None, term_code=None, exclude_category=None, source_type=None, course_codes=None,):
-    query_vector = model.encode(
-        [question],
-        normalize_embeddings=True,
-        convert_to_numpy=True
-    ).astype(np.float32)
+def retrieve(
+    question,
+    top_k=5,
+    category=None,
+    term_code=None,
+    exclude_category=None,
+    source_type=None,
+    course_codes=None,
+    institution_id=None,
+):
+    """Hybrid retrieval restricted to an institution and eligible documents."""
 
-    # FAISS semantic ranking
-    _, faiss_indices = index.search(
-        query_vector,
-        len(documents)
-    )
+    if top_k <= 0:
+        return []
 
-    # BM25 keyword ranking
-    bm25_scores = bm25.get_scores(
-        tokenize(question)
-    )
-
-    bm25_indices = np.argsort(
-        bm25_scores
-    )[::-1]
-
-    # Reciprocal Rank Fusion
-    rrf_scores = {}
-
-    for rank, idx in enumerate(faiss_indices[0]):
-        idx = int(idx)
-
-        if idx < 0:
-            continue
-
-        rrf_scores[idx] = (
-            rrf_scores.get(idx, 0)
-            + 1 / (60 + rank + 1)
+    if institution_id is None:
+        institution_id = os.getenv(
+            "ADVISOR_INSTITUTION_ID",
+            "usc",
         )
 
-    for rank, idx in enumerate(bm25_indices):
-        idx = int(idx)
+    config = load_institution_config(institution_id)
+    institution_id = config["institution_id"]
 
-        rrf_scores[idx] = (
-            rrf_scores.get(idx, 0)
-            + 1 / (60 + rank + 1)
-        )
+    def eligible(doc):
+        if doc.get("institution_id") != institution_id:
+            return False
 
-    ranked = sorted(
-        rrf_scores.items(),
-        key=lambda x: x[1],
-        reverse=True
-    )
-
-    results = []
-
-    for idx, score in ranked:
-        doc = documents[idx]
-        # Restrict results to the requested document type.
         if (
             source_type is not None
             and doc.get("source_type") != source_type
         ):
-            continue
+            return False
 
-        # Restrict results to the requested courses.
         if (
             course_codes is not None
             and doc.get("course_code") not in course_codes
         ):
-            continue
+            return False
 
-        # Optionally exclude a category (e.g., courses for policy questions).
-        if exclude_category and doc.get("category") == exclude_category:
-            continue
+        if (
+            exclude_category is not None
+            and doc.get("category") == exclude_category
+        ):
+            return False
 
-        # Filter by category
         if category is not None:
             if category == "course":
                 if doc.get("category") != "course":
-                    continue
+                    return False
             elif doc.get("category") not in (category, "shared"):
-                continue
+                return False
 
-        # Filter courses by semester
         if term_code is not None:
             if doc.get("category") == "course":
                 if str(doc.get("term_code")) != str(term_code):
-                    continue
+                    return False
 
-        results.append({
-            **doc,
-            "score": float(score)
-        })
+        return True
 
-        if len(results) >= top_k:
-            break
+    eligible_indices = [
+        idx
+        for idx, doc in enumerate(documents)
+        if eligible(doc)
+    ]
 
-    return results
+    if not eligible_indices:
+        return []
+
+    query_vector = model.encode(
+        [question],
+        normalize_embeddings=True,
+        convert_to_numpy=True,
+    ).astype(np.float32)
+
+    _, faiss_indices = index.search(
+        query_vector,
+        len(documents),
+    )
+
+    bm25_scores = bm25.get_scores(
+        tokenize(question)
+    )
+
+    eligible_set = set(eligible_indices)
+
+    semantic_ranking = [
+        int(idx)
+        for idx in faiss_indices[0]
+        if int(idx) in eligible_set
+    ]
+
+    keyword_ranking = sorted(
+        eligible_indices,
+        key=lambda idx: (-bm25_scores[idx], idx),
+    )
+
+    rrf_scores = {}
+
+    for ranking in (semantic_ranking, keyword_ranking):
+        for rank, idx in enumerate(ranking, start=1):
+            rrf_scores[idx] = (
+                rrf_scores.get(idx, 0.0)
+                + 1.0 / (60 + rank)
+            )
+
+    ranked = sorted(
+        rrf_scores.items(),
+        key=lambda item: (-item[1], item[0]),
+    )
+
+    return [
+        {
+            **documents[idx],
+            "score": float(score),
+        }
+        for idx, score in ranked[:top_k]
+    ]
 
 
 if __name__ == "__main__":

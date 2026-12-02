@@ -12,7 +12,7 @@ SYLLABI_DIR = ROOT / "data" / "processed" / "syllabi"
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 
 # Increase this when changing chunking or indexed text formatting.
-INDEX_SCHEMA_VERSION = "2"
+INDEX_SCHEMA_VERSION = "3"
 
 
 def hash_json(value):
@@ -52,7 +52,15 @@ def calculate_fingerprint(
             "type": "policy",
             "file": path.name,
             "id": data["id"],
-            "content_hash": hash_json(data["text"])
+            "institution_id": data.get("institution_id"),
+            "title": data.get("title"),
+            "url": data.get("url"),
+            "category": data.get("category"),
+            "academic_level": data.get("academic_level"),
+            "department": data.get("department"),
+            "effective_date": data.get("effective_date"),
+            "published_date": data.get("published_date"),
+            "content_hash": hash_json(data["text"]),
         })
 
     for path in sorted(courses_dir.glob("ee_*.json")):
@@ -65,14 +73,20 @@ def calculate_fingerprint(
             calculate_academic_hash
         )
 
+
         sources.append({
             "type": "course",
             "file": path.name,
+            "institution_id": data.get("institution_id"),
             "term_code": str(data["term_code"]),
+            "school": data.get("school"),
+            "program": data.get("program"),
+            "source_url": data.get("source_url"),
             "academic_hash": calculate_academic_hash(
                 data["courses"]
-            )
+            ),
         })
+
 
     for path in sorted(VERIFIED_DIR.glob("*.json")):
         data = json.loads(

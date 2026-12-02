@@ -31,3 +31,4 @@ reports/*.csv
 
 .secrets/
 data/processed/advisor_updates/
+/data/.academic_sync.lock

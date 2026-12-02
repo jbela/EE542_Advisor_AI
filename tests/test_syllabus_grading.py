@@ -25,6 +25,8 @@ class GradingFixture:
         self.docs.mkdir()
         self.facts.mkdir()
         self.doc = {
+            "institution_id": "usc",
+            "source_type": "syllabus",
             "id": "example_20263",
             "title": "Example Course - Fall 2026",
             "course_code": "ZZ 123",
@@ -33,7 +35,12 @@ class GradingFixture:
             "file_hash": "example-hash",
             "source_file": "example.pdf",
             "url": None,
-            "pages": [{"page_number": 2, "text": "Grading: 37% Final Project. 15% Attendance."}],
+            "pages": [
+                {
+                    "page_number": 2,
+                    "text": "Grading: 37% Final Project. 15% Attendance.",
+                }
+            ],
         }
         self.reviewed = {
             "document_id": "example_20263",

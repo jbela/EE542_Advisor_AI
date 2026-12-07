@@ -18,6 +18,16 @@ from rag.course_lookup import (
 
 DEFAULT_TERM = "20271"
 
+# Grading-policy questions can only be answered from a syllabus, so they
+# take the syllabus route even when none is imported (the answer then says
+# so instead of borrowing another course's catalog grading mode).
+GRADING_POLICY_PATTERN = re.compile(
+    r"\b(?:grading\s+(?:policy|policies|breakdown|scheme|weights?)|"
+    r"grade\s+(?:breakdown|weights?|distribution)|how\s+(?:is|are)\s+.{0,40}\bgraded|"
+    r"worth(?!\s+(?:it|taking))|late\s+(?:policy|submissions?)|attendance\s+policy)\b",
+    re.IGNORECASE,
+)
+
 SYLLABUS_CONTENT_PATTERN = re.compile(
     r"\b("
     r"grading|grades?|percent(?:age)?|weight(?:ing)?|worth|"
@@ -498,9 +508,14 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
     codes = extract_course_codes(question)
 
     # Explicit syllabus questions use imported course documents.
+    grading_policy = bool(
+        GRADING_POLICY_PATTERN.search(question) and not asks_schedule(question)
+    )
     if (
         len(codes) == 1
         and (
+            grading_policy
+            or
             re.search(
                 r"\bsyllab(?:us|i)\b",
                 question,
@@ -530,20 +545,21 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
         )
 
         if selected_term is None:
-            if explicit_term is not None:
+            if explicit_term is not None or grading_policy:
                 from rag.syllabus_lookup import syllabus_availability
 
+                requested = explicit_term or term_code
                 availability = syllabus_availability(
                     codes[0],
-                    explicit_term,
+                    requested,
                 )
 
                 return [{
                     "retrieval_method": "syllabus_unavailable",
                     "source_type": "syllabus",
                     "course_code": codes[0],
-                    "term_code": explicit_term,
-                    "requested_term": explicit_term,
+                    "term_code": requested,
+                    "requested_term": requested,
                     "available_terms": availability["available_terms"],
                     "historical": False,
                 }]

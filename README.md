@@ -17,7 +17,9 @@ The goal is to develop a digital academic advising assistant that provides accur
 - **Semantic course discovery:** Find relevant EE courses using natural-language questions about topics, skills, and technologies.
 - **Course information:** Retrieve course descriptions, prerequisites, and recommended preparation.
 - **Historical course catalogs:** Explore collected EE course listings across multiple semesters.
-- **Prerequisite verification:** Preserve structured prerequisite relationships, including AND/OR requirements.
+- **Prerequisite and corequisite checks:** Evaluate AND/OR prerequisites and listed corequisites against the courses a student reports completing or taking in the same term.
+- **Question triage and referrals:** Classify each question as routine, advisor review, or specialist referral, and name the office to contact (ECE advising, OIS, OSAS, Registration Services, the instructor, and others).
+- **Rule checks as LLM tools:** Expose academic rule checks through Ollama function calling (opt-in).
 - **Academic policy retrieval:** Answer questions using collected USC policy documents.
 - **Syllabus retrieval:** Retrieve course-specific information from imported syllabi.
 - **Hybrid syllabus search:** Combine semantic similarity, keyword matching, and section-aware reranking.
@@ -105,12 +107,6 @@ The application can run locally without an AWS GPU. Performance depends on the a
 ```powershell
 git clone https://github.com/jbela/EE542_Advisor_AI.git
 cd EE542_Advisor_AI
-```
-
-To use the syllabus development branch before it is merged into `main`:
-
-```powershell
-git switch feature/syllabus-policy-rag
 ```
 
 ### 2. Install Python dependencies
@@ -245,6 +241,7 @@ with environment variables (defaults shown):
 | `OLLAMA_RETRY_NUM_PREDICT` | `280` | Maximum length of the citation-repair retry |
 | `OLLAMA_TIMEOUT` | `180` | LLM request timeout in seconds |
 | `TG_WARMUP` | `1` | Set to `0` to skip the startup warm-up |
+| `TG_LLM_TOOLS` | `0` | Set to `1` to let the LLM call academic rule checks as tools |
 
 To measure LLM latency on a machine (for example a GPU instance):
 
@@ -481,6 +478,38 @@ The new syllabus can then be retrieved through the general RAG system.
 
 Verified grading information becomes available when a valid reviewed grading profile exists for the corresponding course and semester.
 
+## Question Triage and Referrals
+
+Every `/ask` response includes:
+
+| Field | Meaning |
+|---|---|
+| `category` | `routine`, `advisor_review`, or `specialist_referral` |
+| `category_reason` | Why the question was classified that way |
+| `referrals` | Offices to contact: role, name, link, reason |
+| `answer_source` | `rule` (built from records), `llm`, or `excerpt_fallback` |
+| `tool_calls` | Rule checks the LLM called (only with `TG_LLM_TOOLS=1`) |
+
+- **Routine:** the public sources and rule checks can answer it.
+- **Advisor review:** a person must decide or plan (waivers, substitutions, transfer credit, petitions, D-Clearance, degree plans), or the sources could not answer it.
+- **Specialist referral:** another office owns the decision: OIS (visa, CPT/OPT, reduced load), OSAS (accommodations), financial aid, Student Health, Registration Services (holds, transcripts, withdrawals), or the course instructor (extensions, make-up exams, grade disputes).
+
+The category comes from the question's wording and the evidence decision, never from the LLM. Non-routine answers end with a short "who to contact" note. Office names and links are configured per institution in `config/institutions/usc.json` (`referral_offices`); only links already listed in `ingestion/sources.json` are used.
+
+## Academic Rule Tools
+
+`backend/academic_tools.py` exposes the rule checks as tools:
+
+| Tool | Checks |
+|---|---|
+| `check_prerequisites` | Reported courses against a course's listed prerequisites |
+| `check_corequisites` | Completed and same-term courses against listed corequisites |
+| `check_course_offered` | Whether a course is in a semester's collected schedule |
+| `ois_final_semester_rule` | The OIS final-semester reduced-load rule, quoted verbatim |
+| `classify_question` | Triage category and referral offices |
+
+The backend's fixed-rule paths already run these checks without the LLM. With `TG_LLM_TOOLS=1`, questions that reach the LLM are also offered the tools (Ollama function calling). Successful results become numbered sources, so the normal citation check covers them. It is off by default because small local models call tools unreliably; measure it with the end-to-end evaluation before enabling it.
+
 ## Example Questions
 
 USC Advisor AI supports questions such as:
@@ -596,6 +625,28 @@ py -m rag.evaluate_semantic_courses
 ```
 
 Additional evaluation scripts compare embedding models and course-text formatting strategies.
+
+## End-to-End Evaluation
+
+`tests/full_scope_questions.json` holds 45 questions covering every question type: course facts, schedules, corequisites, personal prerequisite checks, availability, history, discovery, syllabi, grading comparisons, policy, OIS, waivers, specialist referrals, and unknown courses. Each question lists its expected category, decision, required and forbidden text, sources, and referral.
+
+Run it through the real pipeline (index and Ollama; nothing is mocked):
+
+```powershell
+py -m rag.evaluate_end_to_end
+py -m rag.evaluate_end_to_end --api http://127.0.0.1:8000/ask
+py -m rag.evaluate_end_to_end --only adv-01 ref-02
+```
+
+Results are written to `reports/end_to_end_evaluation.json`.
+
+## Fine-Tuning Dataset
+
+```powershell
+py -m rag.export_finetune_dataset --term 20271
+```
+
+This writes chat-format JSONL to `data/finetune/` (`sft_train.jsonl`, `sft_val.jsonl`, `stats.json`). Each example uses the exact prompt the backend sends the LLM, and its target answer comes from a fixed-rule path, so it is built from records and cites them in the `[n]` format. The end-to-end and held-out evaluation questions are excluded. No model is trained by this step; the data is ready for a LoRA fine-tune of Qwen 2.5 on a GPU machine.
 
 ## Retrieval Evaluation
 

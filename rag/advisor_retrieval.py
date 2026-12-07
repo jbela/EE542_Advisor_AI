@@ -5,6 +5,7 @@ should use retrieve_for_advisor() instead of deciding routes independently.
 """
 import re
 from rag.course_lookup import get_term_collection_status
+from rag.course_query import resolve_terms
 from rag.syllabus_lookup import find_syllabus_term
 from rag.syllabus_grading import lookup_grading_fact
 
@@ -75,20 +76,13 @@ SEMESTER_PATTERN = re.compile(
 
 
 def extract_semester(question):
-    matches = SEMESTER_PATTERN.findall(question)
+    """The one semester a question names, or None for none or several.
 
-    if len(matches) != 1:
-        return None
-
-    season, year = matches[0]
-
-    season_codes = {
-        "spring": "1",
-        "summer": "2",
-        "fall": "3",
-    }
-
-    return year + season_codes[season.lower()]
+    Understands "Fall 2026", "fall '26", "Sp27", term codes and relative
+    phrases such as "this semester" (see rag.course_query.resolve_terms).
+    """
+    terms = resolve_terms(question)
+    return terms[0] if len(terms) == 1 else None
 
 
 EXACT_LOOKUP_PATTERN = re.compile(
@@ -157,7 +151,8 @@ SUBJECT_DISCOVERY_PATTERN = re.compile(
 # Classes record for the requested semester, not from a syllabus.
 SCHEDULE_PATTERN = re.compile(
     r"\b(?:when does .{0,40}\bmeet|meeting (?:times?|days?)|what time|"
-    r"class times?|lecture times?|days? and times?|who (?:teaches|is teaching)|"
+    r"class times?|lecture times?|days? and times?|"
+    r"who (?:teaches|taught|is teaching|was teaching|will teach)|"
     r"instructors?|professors?|open seats?|seats?|how full|"
     r"sections?|time slots?)\b",
     re.IGNORECASE,
@@ -360,26 +355,7 @@ def _history_evidence(code, term_code):
     ]
 
 def _comparison_evidence(code, term_code, question):
-    term_names = {
-        "Spring": "1",
-        "Summer": "2",
-        "Fall": "3",
-    }
-
-    matches = re.findall(
-        r"\b(Spring|Summer|Fall)\s+(20\d{2})\b",
-        question,
-        re.IGNORECASE,
-    )
-
-    terms = []
-
-    for season, year in matches:
-        season_digit = term_names[season.capitalize()]
-        code_term = f"{year}{season_digit}"
-
-        if code_term not in terms:
-            terms.append(code_term)
+    terms = resolve_terms(question)
 
     if len(terms) != 2:
         return [{
@@ -608,10 +584,14 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
         ]
 
     if method == "availability":
+        # "Is EE 510 offered in Fall 2026 or Spring 2027?" checks each semester.
+        terms = resolve_terms(question)
+        terms = terms if len(terms) > 1 else [term_code]
         return [
-            _availability_evidence(code, term_code)
-            for code in codes[:top_k]
-        ]
+            _availability_evidence(code, term)
+            for code in codes
+            for term in terms
+        ][:top_k]
 
     if method == "history":
         results = []

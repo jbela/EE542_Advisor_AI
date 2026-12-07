@@ -21,16 +21,14 @@ COURSE_PATTERN = re.compile(
 
 
 def extract_course_codes(question):
-    """Identify and normalize course codes in a question."""
+    """Identify and normalize the courses a question names.
 
-    matches = COURSE_PATTERN.findall(question)
+    Delegates to rag.course_query, which also recognizes bare EE numbers and
+    course titles and ignores words that only look like codes ("which 500").
+    """
+    from rag.course_query import resolve_courses
 
-    return list(
-        dict.fromkeys(
-            f"{prefix.upper()} {number.upper()}"
-            for prefix, number in matches
-        )
-    )
+    return resolve_courses(question)
 
 
 def _load_course(course_code, term_code, path, institution_id=None):

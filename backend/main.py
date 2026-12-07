@@ -33,6 +33,8 @@ from backend.quality_improvements import (
 from rag.evidence_sufficiency import classify_evidence
 from rag.advisor_retrieval import choose_retrieval_method, extract_semester
 from rag.course_lookup import extract_course_codes
+from rag.course_query import is_home_department
+from rag.syllabus_lookup import find_syllabus_term
 from rag.syllabus_grading_comparison import compare_grading_profiles
 
 MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
@@ -266,6 +268,23 @@ async def _answer(data: Question):
             ),
             "sources": [],
             "status": "review_required",
+        }
+
+    # Only EE courses are collected (plus any imported syllabi); say so
+    # instead of "no evidence".
+    outside = [code for code in course_codes
+               if not is_home_department(code) and find_syllabus_term(code) is None]
+    if course_codes and len(outside) == len(course_codes):
+        return {
+            "answer": (
+                f"I only have EE courses from the USC Schedule of Classes, so I can't "
+                f"check {', '.join(outside)}. Please look it up in the USC Schedule of "
+                "Classes (https://classes.usc.edu/) or ask the department that offers it."
+            ),
+            "sources": [],
+            "status": "review_required",
+            "decision_status": "outside_collected_departments",
+            "invalid_citations": [],
         }
 
     retrieval_question = question

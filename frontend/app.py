@@ -582,13 +582,15 @@ API_URL = os.getenv(
 )
 
 
-def get_api_response(question: str) -> dict:
+def get_api_response(question: str, advisor_id: str | None = None) -> dict:
     payload = {
         "question": question,
         "include_demo_updates": (
             os.getenv("ALLOW_ADVISOR_EMAIL_DEMO") == "1"
         ),
     }
+    if advisor_id:
+        payload["advisor_id"] = advisor_id
     try:
         response = requests.post(
             API_URL,
@@ -1184,7 +1186,7 @@ if prompt:
 
     response_advisor_id = chat.get("advisor_id") if mode == "Personal Advisor" else None
     with st.spinner("USC Trojan Guide is thinking..."):
-        result = get_api_response(prompt)
+        result = get_api_response(prompt, response_advisor_id)
 
     messages.append({
         "role": "assistant",

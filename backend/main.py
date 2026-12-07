@@ -19,6 +19,7 @@ from backend.answer_quality import (
     normalize_citation_groups,
 )
 from backend.prompts import RETRY as RETRY_PROMPT, system_prompt
+from backend.advisor_personas import frame_answer
 from backend.policy_answers import final_semester_answer
 from backend.course_schedule import headline, schedule_answer
 from backend.quality_improvements import (
@@ -108,6 +109,8 @@ class Question(BaseModel):
     audience: str | None = None
     on_date: date | None = None
     include_demo_updates: bool = False
+    # Personal Advisor mode: selects the advisor's voice (tone only).
+    advisor_id: str | None = Field(default=None, max_length=64)
 
 
 @app.get("/health")
@@ -150,6 +153,13 @@ def _response_sources(docs):
 
 @app.post("/ask")
 async def ask(data: Question):
+    result = await _answer(data)
+    # The advisor's voice wraps the answer; the answer body is never changed.
+    result["answer"] = frame_answer(data.advisor_id, result, data.question)
+    return result
+
+
+async def _answer(data: Question):
     question = data.question
     course_codes = extract_course_codes(question)
     requested_term = extract_semester(question)

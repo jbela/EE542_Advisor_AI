@@ -14,6 +14,21 @@ FACT_QUESTION = re.compile(
 COREQ_QUESTION = re.compile(r"\bco-?req(?:uisite)?s?\b", re.I)
 
 
+def unverified_parts(rule):
+    """Readable groups of an unverified rule: 'EE 503', 'one of (EE 441 or EE 510)'."""
+    if not isinstance(rule, dict):
+        return []
+    groups = rule.get("groups")
+    if isinstance(groups, list):
+        return [part for group in groups for part in unverified_parts(group)]
+    courses = [c for c in rule.get("courses") or [] if isinstance(c, str)]
+    if len(courses) == 1:
+        return courses
+    if courses:
+        return ["one of (" + " or ".join(courses) + ")"]
+    return []
+
+
 def corequisite_statement(code, doc):
     """One sentence about listed corequisites, or None if none are listed."""
     rule = doc.get("corequisites_structured")
@@ -135,7 +150,11 @@ def answer_exact_prerequisites(question, docs):
         formatted = format_rule(rule) or format_requirement(rule)
         statement = f"The verified listed prerequisites for {code} in {term} are {formatted}."
     elif isinstance(rule, dict) and rule.get("operator") == "UNVERIFIED":
-        statement = f"The collected {term} record for {code} contains prerequisite data, but the logical relationship has not been verified. Please check the official listing or the department."
+        parts = unverified_parts(rule)
+        listed = f" lists {'; '.join(parts)}," if parts else " contains prerequisite data,"
+        statement = (f"The collected {term} record for {code}{listed} but how these requirements "
+                     "combine (AND/OR) has not been verified. Please check the official listing "
+                     "or the department.")
     else:
         statement = f"The {term} record for {code} lists prerequisites: {format_rule(rule) or format_requirement(rule)}."
     cite = f" [{i}]" if doc.get("url") else ""

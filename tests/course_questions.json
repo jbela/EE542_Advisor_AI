@@ -15,7 +15,7 @@
     {"id": "code-06", "group": "course codes", "question": "Which EE courses under 500 cover robotics?",
      "parse": {"courses": []}, "expect": {"contains_any": ["EE 445"]}},
     {"id": "code-07", "group": "course codes", "question": "Does CSCI 570 have prerequisites?",
-     "parse": {"courses": ["CSCI 570"]}, "expect": {"contains_any": ["only EE courses"]}},
+     "parse": {"courses": ["CSCI 570"]}, "expect": {"contains_any": ["only have EE courses"]}},
     {"id": "code-08", "group": "course codes", "question": "What are the prerequisites for ee 503?",
      "parse": {"courses": ["EE 503"]}, "expect": {"contains_any": ["does not specify", "No prerequisites"]}},
 

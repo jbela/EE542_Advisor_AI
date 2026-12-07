@@ -25,6 +25,7 @@ from backend.academic_tools import TOOL_SPECS, run_tool, tool_source
 from backend.advisor_personas import frame_answer
 from backend.question_triage import classify_question, referral_text
 from backend.policy_answers import final_semester_answer
+from backend.course_answers import answer_course_question
 from backend.course_schedule import headline, schedule_answer
 from backend.quality_improvements import (
     course_discovery_answer, catalog_availability_answer,
@@ -431,6 +432,20 @@ async def _answer(data: Question):
             "status": "review_required",
             "decision_status": "evidence_available",
             "invalid_citations": [],
+        }
+
+    # Course record fields, overviews, comparisons, order, dependents and
+    # offering frequency come from the records, not the LLM.
+    course_answer = answer_course_question(question, docs)
+    if course_answer is not None:
+        return {
+            "answer": course_answer,
+            "sources": _response_sources(docs),
+            "status": "review_required",
+            "decision_status": "evidence_available",
+            "invalid_citations": [],
+            "citations_required": False,
+            "missing_citations": False,
         }
 
     direct = (answer_exact_prerequisites(data.question, docs)

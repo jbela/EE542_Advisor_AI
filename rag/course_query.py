@@ -266,3 +266,73 @@ def resolve_terms(question, on=None):
 
 def describe_term(code):
     return f"{SEASON_NAME[code[4]]} {code[:4]}"
+
+
+def collected_terms():
+    """Semesters with a collected course file, oldest first."""
+    terms = []
+    for path in COURSES_DIR.glob("ee_*.json"):
+        match = re.fullmatch(r"ee_(\d{4}[123])\.json", path.name)
+        if match:
+            terms.append(match.group(1))
+    return sorted(terms)
+
+
+# ----------------------------------------------------------------- intent
+
+FIELD_PATTERNS = {
+    "title": re.compile(r"\b(?:title|called|name of)\b", re.I),
+    "units": re.compile(r"\b(?:units?|credits?|credit hours)\b", re.I),
+    "description": re.compile(
+        r"\b(?:what(?:'s| is)\b.{0,30}\babout|describe|description|overview of|"
+        r"summary of|what is covered|what do you learn)\b", re.I),
+    "restrictions": re.compile(r"\brestrict(?:ed|ions?)?\b", re.I),
+    "preparation": re.compile(
+        r"\b(?:recommended preparation|preparation|prepare|background|should i know)\b", re.I),
+    "prerequisites": re.compile(
+        r"\b(?:prereq\w*|pre-?reqs?|requirements? for|required before|need(?:ed)? before)\b", re.I),
+    "corequisites": re.compile(r"\bco-?req\w*", re.I),
+    "schedule": re.compile(
+        r"\b(?:meets?|meeting|what time|times?|days?|sections?|schedule[d]?)\b", re.I),
+    "instructor": re.compile(
+        r"\b(?:who (?:teaches|taught|is teaching|will teach)|instructors?|professors?|taught by)\b", re.I),
+    "seats": re.compile(r"\b(?:seats?|how full|capacity|spots?)\b", re.I),
+    "dclearance": re.compile(r"\bd-?clearance\b", re.I),
+    "offered": re.compile(r"\b(?:offered|available|listed)\b", re.I),
+}
+FREQUENCY = re.compile(
+    r"\b(?:how often|usually|typically|regularly|normally|every (?:spring|fall|summer|semester|year)|"
+    r"each (?:spring|fall|year)|which semesters?|what semesters?)\b", re.I)
+COMPARE = re.compile(r"\b(?:compare|comparison|differences?|different|versus|vs\.?)\b", re.I)
+SEQUENCE = re.compile(r"\b(?:first|which order|what order|in order|sequence)\b", re.I)
+REVERSE = re.compile(
+    r"\b(?:(?:courses?|classes|what|which)\b.{0,25}\b(?:require|requires|need|needs|list|lists)"
+    r"|prerequisite (?:for|to) (?:which|what)|what can i take after|unlock)\b", re.I)
+OVERVIEW = re.compile(
+    r"\b(?:tell me about|what about|info(?:rmation)? (?:on|about)|overview|what(?:'s| is))\b", re.I)
+SIMILAR = re.compile(r"\b(?:similar to|like|alternatives? to|instead of|related to)\b", re.I)
+
+
+def parse_course_question(question, on=None):
+    """Courses, semesters, fields asked, and the operation.
+
+    operation is one of: frequency, reverse_prerequisites, compare_courses,
+    sequence, lookup, or None when no course is named.
+    """
+    courses = resolve_courses(question)
+    terms = resolve_terms(question, on)
+    fields = {name for name, pattern in FIELD_PATTERNS.items() if pattern.search(question)}
+    operation = None
+    if courses:
+        if FREQUENCY.search(question):
+            operation = "frequency"
+        elif len(courses) == 1 and REVERSE.search(question):
+            operation = "reverse_prerequisites"
+        elif len(courses) >= 2 and COMPARE.search(question) and len(terms) < 2:
+            operation = "compare_courses"
+        elif len(courses) >= 2 and SEQUENCE.search(question):
+            operation = "sequence"
+        else:
+            operation = "lookup"
+    return {"courses": courses, "terms": terms, "fields": fields, "operation": operation,
+            "overview": bool(OVERVIEW.search(question)), "similar": bool(SIMILAR.search(question))}

@@ -73,6 +73,32 @@ def _load_course(course_code, term_code, path, institution_id=None):
     return None
 
 
+def list_courses(term_code, institution_id=None):
+    """Every collected course record in a semester, with verified overrides."""
+    institution_id = resolve_institution_id(institution_id)
+    term_code = str(term_code)
+    data = load_institution_document(
+        COURSES_DIR / f"ee_{term_code}.json",
+        institution_id=institution_id,
+    )
+    if data is None:
+        return []
+    records = []
+    for course in data.get("courses", []):
+        code = course.get("course_code")
+        if not code:
+            continue
+        records.append(apply_verified_requirements({
+            **course,
+            "term_code": term_code,
+            "institution_id": data["institution_id"],
+            "source_url": (f"https://classes.usc.edu/term/{term_code}/"
+                           f"course/{code.replace(' ', '')}"),
+            "collected_at": data.get("collected_at"),
+        }, term_code))
+    return records
+
+
 def lookup_course(
     course_code,
     term_code,

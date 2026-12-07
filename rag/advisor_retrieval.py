@@ -5,13 +5,14 @@ should use retrieve_for_advisor() instead of deciding routes independently.
 """
 import re
 from rag.course_lookup import get_term_collection_status
-from rag.course_query import resolve_terms
+from rag.course_query import is_collected, parse_course_question, resolve_terms
 from rag.syllabus_lookup import find_syllabus_term
 from rag.syllabus_grading import lookup_grading_fact
 
 from rag.course_lookup import (
     extract_course_codes,
     find_course_offerings,
+    list_courses,
     lookup_course,
     lookup_course_history,
     COURSES_DIR,
@@ -228,6 +229,18 @@ def choose_retrieval_method(question):
     if codes:
         q = question.lower()
 
+        # Course operations that the generic patterns below would misread:
+        # "how often is X offered" is not "is X offered", and comparing two
+        # courses is not comparing two semesters.
+        operation = parse_course_question(question)["operation"]
+        # Comparing syllabus content (grading, policies) stays a syllabus comparison.
+        if operation == "compare_courses" and SYLLABUS_CONTENT_PATTERN.search(question):
+            operation = None
+        if operation in ("frequency", "reverse_prerequisites", "compare_courses"):
+            return operation
+        if operation == "sequence":
+            return "exact"
+
         if (
             ("last known" in q or "last available" in q)
             and (
@@ -276,6 +289,13 @@ def choose_retrieval_method(question):
             return "exact"
 
         if EXACT_LOOKUP_PATTERN.search(question):
+            return "exact"
+
+        # A named collected course is answered from its record, not from a
+        # semantic search that can rank other courses first. "Courses like
+        # EE 559" still searches for similar courses.
+        parsed = parse_course_question(question)
+        if any(is_collected(code) for code in codes) and not parsed["similar"]:
             return "exact"
 
         return "course"
@@ -391,6 +411,35 @@ def _comparison_evidence(code, term_code, question):
             })
 
     return results
+
+
+def _requirement_codes(rule):
+    if isinstance(rule, dict):
+        found = set(rule.get("courses") or [])
+        for group in rule.get("groups") or []:
+            found |= _requirement_codes(group)
+        return found
+    return set()
+
+
+def _dependent_evidence(code, term_code, limit=15):
+    """Courses in a semester that list code as a prerequisite or corequisite."""
+    results = []
+    for course in list_courses(term_code):
+        for kind, key in (("prerequisite", "prerequisites_display"),
+                          ("corequisite", "corequisites_display")):
+            if code in _requirement_codes(course.get(key)):
+                results.append({**_course_evidence(course, term_code),
+                                "role": "dependent", "required_course": code,
+                                "requirement_kind": kind})
+                break
+    if not results:
+        # Keep the asked-about course so the answer can say none were found.
+        course = lookup_course(code, term_code)
+        if course is not None:
+            results.append({**_course_evidence(course, term_code),
+                            "role": "target", "required_course": code})
+    return results[:limit]
 
 
 def prioritize_course_codes(question):
@@ -602,6 +651,24 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
             )
 
         return results[:top_k]
+
+    if method == "frequency":
+        # The newest record carries every collected offering in available_terms.
+        return [
+            evidence for code in codes
+            for evidence in _history_evidence(code, term_code)[:1]
+        ]
+
+    if method == "compare_courses":
+        results = []
+        for code in codes[:4]:
+            course = lookup_course(code, term_code) or lookup_course_history(code, term_code)
+            if course is not None:
+                results.append({**_course_evidence(course, term_code), "role": "compared"})
+        return results
+
+    if method == "reverse_prerequisites":
+        return _dependent_evidence(codes[0], term_code)
 
 
     # Compare syllabus-specific information across courses.

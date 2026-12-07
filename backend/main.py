@@ -28,6 +28,7 @@ from backend.advisor_personas import frame_answer
 from backend.question_triage import classify_question, referral_text
 from backend.policy_answers import final_semester_answer
 from backend.course_answers import answer_course_question
+from backend.catalog_answers import answer_catalog_query
 from backend.course_schedule import headline, schedule_answer
 from backend.quality_improvements import (
     course_discovery_answer, catalog_availability_answer,
@@ -307,6 +308,21 @@ async def _answer(data: Question):
             status_code=503,
             detail=f"Academic retrieval is unavailable: {exc}",
         ) from exc
+
+    # "Which courses meet on Fridays?": list the records that match the filters.
+    if choose_retrieval_method(retrieval_question) == "catalog":
+        catalog_answer = answer_catalog_query(
+            question, docs, requested_term or data.term_code)
+        if catalog_answer is not None:
+            return {
+                "answer": catalog_answer,
+                "sources": _response_sources(docs),
+                "status": "review_required",
+                "decision_status": "evidence_available" if docs else "evidence_unavailable",
+                "invalid_citations": [],
+                "citations_required": False,
+                "missing_citations": False,
+            }
 
     decision = classify_evidence(data.question, docs)
     decision_status = decision["decision_status"]

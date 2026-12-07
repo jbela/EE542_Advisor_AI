@@ -122,6 +122,7 @@ def _course_record(doc, method="exact"):
         "role": doc.get("role"),
         "required_course": doc.get("required_course"),
         "requirement_kind": doc.get("requirement_kind"),
+        "matched_sections": doc.get("matched_sections"),
         "recommended_preparation": doc.get("recommended_preparation"),
         "sections": doc.get("sections"),
         "collected_at": doc.get("collected_at"),

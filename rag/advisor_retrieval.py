@@ -6,6 +6,7 @@ should use retrieve_for_advisor() instead of deciding routes independently.
 import re
 from rag.course_lookup import get_term_collection_status
 from rag.course_query import is_collected, parse_course_question, resolve_terms
+from rag.catalog_query import course_matches, parse_catalog_filters
 from rag.syllabus_lookup import find_syllabus_term
 from rag.syllabus_grading import lookup_grading_fact
 
@@ -190,6 +191,17 @@ ENROLLMENT_PATTERN = re.compile(
 )
 
 
+LISTING_CUE = re.compile(
+    r"\b(?:which|what|list|show|are there|any|how many|find|give me|number of)\b", re.I)
+
+
+def catalog_filters(question):
+    """Catalog filters for a listing question ("Which ... courses ..."), else None."""
+    if not LISTING_CUE.search(question):
+        return None
+    return parse_catalog_filters(question)
+
+
 def choose_retrieval_method(question):
     """
     Route academic advising questions by intent.
@@ -302,6 +314,13 @@ def choose_retrieval_method(question):
 
     if POLICY_PATTERN.search(question):
         return "policy"
+
+    # "Which 500-level courses have no prerequisites?" filters the whole
+    # semester; with a topic ("graduate courses on signal processing") the
+    # filters narrow a semantic search instead.
+    filters = catalog_filters(question)
+    if filters is not None:
+        return "course" if filters["topic"] else "catalog"
 
     if (
         COURSE_PATTERN.search(question)
@@ -670,6 +689,16 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
     if method == "reverse_prerequisites":
         return _dependent_evidence(codes[0], term_code)
 
+    if method == "catalog":
+        filters = catalog_filters(question)
+        results = []
+        for course in list_courses(term_code):
+            matched, sections = course_matches(course, filters)
+            if matched:
+                results.append({**_course_evidence(course, term_code), "role": "catalog_match",
+                                "matched_sections": [s.get("section_id") for s in sections]})
+        return results
+
 
     # Compare syllabus-specific information across courses.
     if (
@@ -795,11 +824,20 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
     if method == "course":
         from rag.discovery_retrieve import retrieve_discovery
 
+        filters = catalog_filters(question)
         results = retrieve_discovery(
             question,
             term_code=term_code,
-            top_k=top_k,
+            top_k=top_k * 8 if filters else top_k,
         )
+        if filters:
+            # "Graduate courses on X": keep only search results that pass the filters.
+            kept = []
+            for result in results:
+                record = lookup_course(result.get("course_code", ""), term_code)
+                if record is not None and course_matches(record, filters)[0]:
+                    kept.append(result)
+            results = kept[:top_k]
 
         enriched = []
         for result in results:

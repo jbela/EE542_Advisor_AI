@@ -27,6 +27,10 @@ def format_rule(rule):
         parts = [format_rule(child) for child in children]
         if any(x is None for x in parts):
             return None
+        if op == "OR":
+            # "one of (EE 101 and EE 102 or EE 103)" would be ambiguous.
+            parts = [f"({part})" if child.get("operator") == "AND" else part
+                     for part, child in zip(parts, children)]
     else:
         parts = rule.get("courses")
         if not isinstance(parts, list) or not parts or not all(isinstance(c, str) for c in parts):
@@ -55,13 +59,44 @@ def assess_prerequisite_scenario(question, docs):
     code = target_course(question)
     result = _assess_prerequisites(question, code, docs)
     coreq = assess_corequisites(question, code, docs)
-    if coreq is None:
-        return result
-    return {
-        "answer": result["answer"] + "\n\n" + coreq["answer"],
-        "decision_status": combine_statuses(
-            result["decision_status"], coreq["decision_status"]),
-    }
+    if coreq is not None:
+        result = {
+            "answer": result["answer"] + "\n\n" + coreq["answer"],
+            "decision_status": combine_statuses(
+                result["decision_status"], coreq["decision_status"]),
+        }
+    elif result["decision_status"] == "none_listed":
+        result = {**result, "decision_status": "satisfied"}
+    restriction = restriction_note(code, docs)
+    if restriction:
+        result = {**result, "answer": result["answer"] + "\n\n" + restriction}
+    return result
+
+
+def restriction_note(code, docs):
+    """Class-level registration restrictions, which prerequisites don't cover."""
+    i, doc = _current_record(code, docs)
+    if doc is None:
+        return None
+    only, excluded = [], []
+    for row in doc.get("restrictions") or []:
+        if not isinstance(row, dict) or not row.get("groupDescription"):
+            continue
+        kind = str(row.get("restriction") or "").lower()
+        if kind == "inclusive":
+            only.append(row["groupDescription"])
+        elif kind == "exclusive":
+            excluded.append(row["groupDescription"])
+    parts = []
+    if only:
+        parts.append("open only to " + ", ".join(only))
+    if excluded:
+        parts.append("not open to " + ", ".join(excluded))
+    if not parts:
+        return None
+    term = format_term(doc.get("term_code"))
+    return (f"Registration for {code} in {term} is also restricted: "
+            f"{'; '.join(parts)}. Check that this applies to you. [{i}]")
 
 
 def combine_statuses(*statuses):
@@ -140,7 +175,7 @@ def _assess_prerequisites(question, code, docs):
             and str(doc.get("term_code")) == str(doc.get("requested_term"))
             and isinstance(verification, dict)
             and verification.get("status") == "verified"
-            and isinstance(doc.get("prerequisites_structured"), dict)
+            and isinstance(doc.get("prerequisites_structured"), (dict, list))
         ):
             candidates.append((i, doc))
     if len(candidates) != 1:
@@ -151,6 +186,14 @@ def _assess_prerequisites(question, code, docs):
 
     i, doc = candidates[0]
     term = format_term(doc.get("term_code"))
+    if doc["prerequisites_structured"] == []:
+        return {
+            "answer": (f"The {term} Schedule of Classes listing for {code} shows no "
+                       f"prerequisites, so there are none to check. [{i}] That does not "
+                       "guarantee registration: D-Clearance, restrictions and open seats "
+                       "can still apply."),
+            "decision_status": "none_listed",
+        }
     rule = format_rule(doc["prerequisites_structured"])
     if rule is None:
         return {

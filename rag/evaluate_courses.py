@@ -28,6 +28,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
+from ingestion.requisite_rules import rule_from_usc
 from rag.evaluate_end_to_end import check
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -98,7 +99,28 @@ def golden_questions(term_code):
         if names:
             add("instructor", f"Who teaches {code} in {term}?", {"contains_any": names})
         add("offered", f"Is {code} offered in {term}?", {"contains_any": ["appears", "is listed"]})
+
+        # Eligibility from the official requisite structure: completing every
+        # listed course must satisfy it; completing none must not.
+        pre = rule_from_usc(course.get("prerequisites"))
+        co = rule_from_usc(course.get("corequisites"))
+        if pre and co is not None:
+            required = sorted(set(requirement_codes(pre)) - {code})
+            needed = sorted(set(required) | set(requirement_codes(co) if co else []) - {code})
+            for label, question, mentioned, status in (
+                ("all", f"I have completed {join_codes(needed, 'and')}. Can I take {code}?",
+                 needed, "satisfied"),
+                ("none", f"I haven't taken {join_codes(required, 'or')}. Can I take {code}?",
+                 required, "not_satisfied"),
+            ):
+                items.append({"id": f"eligibility-{label}:{code}", "group": "eligibility",
+                              "question": question, "parse": {"courses": [*mentioned, code]},
+                              "expect": {"decision_status": status, "answer_source": "rule"}})
     return items
+
+
+def join_codes(codes, word):
+    return codes[0] if len(codes) == 1 else ", ".join(codes[:-1]) + f" {word} {codes[-1]}"
 
 
 async def answer(question, allow_llm):

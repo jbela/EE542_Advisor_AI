@@ -1,0 +1,757 @@
+{
+  "term_code": "20253",
+  "courses": {
+    "EE 105": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE105",
+      "source_text": null
+    },
+    "EE 109": {
+      "prerequisites_display": {
+        "operator": "OR",
+        "courses": [
+          "EE 155",
+          "CSCI 102",
+          "CSCI 113"
+        ],
+        "required_courses": 1
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE109",
+      "source_text": "Prerequisites: 1 from (EE 155 or CSCI 102 or CSCI 113)"
+    },
+    "EE 141": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE141",
+      "source_text": null
+    },
+    "EE 155": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE155",
+      "source_text": null
+    },
+    "EE 202": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE202",
+      "source_text": null,
+      "corequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "MATH 245"
+        ]
+      },
+      "corequisite_text": "Corequisites: MATH 245"
+    },
+    "EE 250": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 109"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE250",
+      "source_text": "Prerequisites: EE 109"
+    },
+    "EE 301": {
+      "prerequisites_display": {
+        "operator": "AND",
+        "groups": [
+          {
+            "operator": "SINGLE",
+            "courses": [
+              "EE 141"
+            ]
+          },
+          {
+            "operator": "OR",
+            "courses": [
+              "MATH 126",
+              "MATH 129"
+            ],
+            "required_courses": 1
+          }
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE301",
+      "source_text": "Prerequisites: EE 141 and 1 from (MATH 126 or MATH 129)"
+    },
+    "EE 338": {
+      "prerequisites_display": {
+        "operator": "OR",
+        "courses": [
+          "PHYS 152",
+          "PHYS 162"
+        ],
+        "required_courses": 1
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE338",
+      "source_text": "Prerequisites: 1 from (PHYS 152 or PHYS 162)"
+    },
+    "EE 348": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 202"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE348",
+      "source_text": "Prerequisites: EE 202",
+      "corequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 338"
+        ]
+      },
+      "corequisite_text": "Corequisites: EE 338"
+    },
+    "EE 354": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 109"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE354",
+      "source_text": "Prerequisites: EE 109"
+    },
+    "EE 364": {
+      "prerequisites_display": {
+        "operator": "OR",
+        "courses": [
+          "MATH 225",
+          "MATH 245"
+        ],
+        "required_courses": 1
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE364",
+      "source_text": "Prerequisites: 1 from (MATH 225 or MATH 245)"
+    },
+    "EE 370": {
+      "prerequisites_display": {
+        "operator": "OR",
+        "courses": [
+          "PHYS 152",
+          "PHYS 162"
+        ],
+        "required_courses": 1
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE370",
+      "source_text": "Prerequisites: 1 from (PHYS 152 or PHYS 162)"
+    },
+    "EE 443": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 370"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE443",
+      "source_text": "Prerequisites: EE 370"
+    },
+    "EE 444": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 202"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE444",
+      "source_text": "Prerequisites: EE 202"
+    },
+    "EE 445": {
+      "prerequisites_display": {
+        "operator": "OR",
+        "courses": [
+          "CSCI 104",
+          "CSCI 114",
+          "EE 355"
+        ],
+        "required_courses": 1
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE445",
+      "source_text": "Prerequisites: 1 from (CSCI 104 or CSCI 114 or EE 355)"
+    },
+    "EE 450": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE450",
+      "source_text": null
+    },
+    "EE 454": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 354"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE454",
+      "source_text": "Prerequisites: EE 354"
+    },
+    "EE 455": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE455",
+      "source_text": null
+    },
+    "EE 457": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 354"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE457",
+      "source_text": "Prerequisites: EE 354"
+    },
+    "EE 477": {
+      "prerequisites_display": {
+        "operator": "OR",
+        "courses": [
+          "EE 338",
+          "EE 354"
+        ],
+        "required_courses": 1
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE477",
+      "source_text": "Prerequisites: 1 from (EE 338 or EE 354)"
+    },
+    "EE 483": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 301"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE483",
+      "source_text": "Prerequisites: EE 301"
+    },
+    "EE 490": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE490",
+      "source_text": null
+    },
+    "EE 494A": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE494A",
+      "source_text": null
+    },
+    "EE 494B": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 494A"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE494B",
+      "source_text": "Prerequisites: EE 494A"
+    },
+    "EE 503": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE503",
+      "source_text": null
+    },
+    "EE 507": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE507",
+      "source_text": null
+    },
+    "EE 509": {
+      "prerequisites_display": {
+        "operator": "OR",
+        "courses": [
+          "EE 470",
+          "EE 572"
+        ],
+        "required_courses": 1
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE509",
+      "source_text": "Prerequisites: 1 from (EE 470 or EE 572)"
+    },
+    "EE 510": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE510",
+      "source_text": null
+    },
+    "EE 511": {
+      "prerequisites_display": {
+        "operator": "AND",
+        "courses": [
+          "EE 457",
+          "EE 477"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE511",
+      "source_text": "Prerequisites: EE 457 and EE 477"
+    },
+    "EE 512": {
+      "prerequisites_display": {
+        "operator": "AND",
+        "groups": [
+          {
+            "operator": "SINGLE",
+            "courses": [
+              "EE 503"
+            ]
+          },
+          {
+            "operator": "OR",
+            "courses": [
+              "EE 441",
+              "EE 510",
+              "EE 518"
+            ],
+            "required_courses": 1
+          }
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE512",
+      "source_text": "Prerequisites: EE 503 and 1 from (EE 441 or EE 510 or EE 518)"
+    },
+    "EE 514": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 520"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE514",
+      "source_text": "Prerequisites: EE 520"
+    },
+    "EE 515": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE515",
+      "source_text": null
+    },
+    "EE 516": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 443"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE516",
+      "source_text": "Prerequisites: EE 443"
+    },
+    "EE 518": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE518",
+      "source_text": null
+    },
+    "EE 520": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE520",
+      "source_text": null
+    },
+    "EE 525": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 443"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE525",
+      "source_text": "Prerequisites: EE 443"
+    },
+    "EE 534": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE534",
+      "source_text": null
+    },
+    "EE 536A": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 348"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE536A",
+      "source_text": "Prerequisites: EE 348"
+    },
+    "EE 537": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 338"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE537",
+      "source_text": "Prerequisites: EE 338"
+    },
+    "EE 538": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE538",
+      "source_text": null
+    },
+    "EE 539": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE539",
+      "source_text": null
+    },
+    "EE 541": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE541",
+      "source_text": null,
+      "corequisites_display": {
+        "operator": "AND",
+        "courses": [
+          "EE 503",
+          "EE 510"
+        ]
+      },
+      "corequisite_text": "Corequisites: EE 503 and EE 510"
+    },
+    "EE 542": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 450"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE542",
+      "source_text": "Prerequisites: EE 450"
+    },
+    "EE 545": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE545",
+      "source_text": null
+    },
+    "EE 546": {
+      "prerequisites_display": {
+        "operator": "AND",
+        "courses": [
+          "EE 510",
+          "EE 503"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE546",
+      "source_text": "Prerequisites: EE 510 and EE 503"
+    },
+    "EE 547": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 538"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE547",
+      "source_text": "Prerequisites: EE 538"
+    },
+    "EE 554": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE554",
+      "source_text": null
+    },
+    "EE 557": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 457"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE557",
+      "source_text": "Prerequisites: EE 457"
+    },
+    "EE 561": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE561",
+      "source_text": null
+    },
+    "EE 576": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE576",
+      "source_text": null
+    },
+    "EE 577A": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 477"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE577A",
+      "source_text": "Prerequisites: EE 477"
+    },
+    "EE 577B": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 577A"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE577B",
+      "source_text": "Prerequisites: EE 577A"
+    },
+    "EE 579": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE579",
+      "source_text": null
+    },
+    "EE 585": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE585",
+      "source_text": null
+    },
+    "EE 588": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 510"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE588",
+      "source_text": "Prerequisites: EE 510"
+    },
+    "EE 590": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE590",
+      "source_text": null
+    },
+    "EE 599": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE599",
+      "source_text": null
+    },
+    "EE 641": {
+      "prerequisites_display": {
+        "operator": "AND",
+        "courses": [
+          "EE 541",
+          "EE 559"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE641",
+      "source_text": "Prerequisites: EE 541 and EE 559"
+    },
+    "EE 658": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE658",
+      "source_text": null
+    },
+    "EE 660": {
+      "prerequisites_display": {
+        "operator": "AND",
+        "courses": [
+          "EE 503",
+          "EE 510",
+          "EE 559"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE660",
+      "source_text": "Prerequisites: EE 503 and EE 510 and EE 559"
+    },
+    "EE 675": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE675",
+      "source_text": null
+    },
+    "EE 676": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE676",
+      "source_text": null
+    },
+    "EE 682": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE682",
+      "source_text": null
+    },
+    "EE 690": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE690",
+      "source_text": null
+    },
+    "EE 698": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE698",
+      "source_text": null
+    },
+    "EE 790": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE790",
+      "source_text": null
+    },
+    "EE 794A": {
+      "prerequisites_display": [],
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE794A",
+      "source_text": null
+    },
+    "EE 794B": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 794A"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE794B",
+      "source_text": "Prerequisites: EE 794A"
+    },
+    "EE 794C": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 794B"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE794C",
+      "source_text": "Prerequisites: EE 794B"
+    },
+    "EE 794D": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 794C"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE794D",
+      "source_text": "Prerequisites: EE 794C"
+    },
+    "EE 794Z": {
+      "prerequisites_display": {
+        "operator": "SINGLE",
+        "courses": [
+          "EE 794D"
+        ]
+      },
+      "verification_status": "verified",
+      "verification_source": "usc_requisite_display_logic",
+      "source_url": "https://classes.usc.edu/term/20253/course/EE794Z",
+      "source_text": "Prerequisites: EE 794D"
+    }
+  }
+}

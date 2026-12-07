@@ -29,8 +29,10 @@ NO_PREREQS = re.compile(
 MORNING = re.compile(r"\bmornings?\b", re.I)
 AFTERNOON = re.compile(r"\bafternoons?\b", re.I)
 EVENING = re.compile(r"\b(?:evenings?|nights?|at night)\b", re.I)
-AFTER_TIME = re.compile(r"\b(?:after|later than|starting after)\s+(\d{1,2})(?::(\d\d))?\s*(am|pm)?", re.I)
-BEFORE_TIME = re.compile(r"\b(?:before|earlier than|ending before)\s+(\d{1,2})(?::(\d\d))?\s*(am|pm)?", re.I)
+CLOCK = r"(?:(\d{1,2})(?::(\d\d))?\s*(am|pm|a\.m\.|p\.m\.)?|(noon|midday))"
+AFTER_TIME = re.compile(r"\b(?:after|later than|starting after)\s+" + CLOCK, re.I)
+BEFORE_TIME = re.compile(r"\b(?:before|earlier than|ending before|ending by)\s+" + CLOCK, re.I)
+TIME_WORDS = re.compile(r"\b\d{1,2}(?::\d\d)?\s*(?:am|pm|a\.m\.|p\.m\.)?(?=\W|$)|\b(?:noon|midday)\b", re.I)
 COUNT = re.compile(r"\bhow many\b(?:\s+[\w-]+){0,2}\s+(?:courses|classes)\b|\bnumber of (?:courses|classes)\b", re.I)
 COURSE_NOUN = re.compile(r"\b(?:courses?|classes|class|sections?|offerings?|teach(?:es|ing)?)\b", re.I)
 NAME = r"([A-Z][A-Za-z'\-]+(?:\s+[A-Z][A-Za-z'\-]+)?)"
@@ -53,6 +55,7 @@ covering about related level graduate grad undergraduate undergrad masters maste
 meet meets meeting monday mondays tuesday tuesdays wednesday wednesdays thursday thursdays
 friday fridays saturday saturdays sunday sundays mon tue wed thu fri sat morning mornings
 afternoon afternoons evening evenings night nights time times am pm after before
+start starts starting end ends ending finish finishes later earlier noon midday
 no not without prerequisites prerequisite prereqs prereq require requires required need
 needs spring fall summer semester term next current list show tell number total count
 professor prof dr instructor lecturer by only also just than under below above over
@@ -69,10 +72,15 @@ def _day_set(text, pattern):
     return found
 
 
-def _clock(hour, minute, meridiem):
+def _clock(hour, minute, meridiem, noon=None):
+    if noon:
+        return "12:00"
     hour, minute = int(hour), int(minute or 0)
-    if meridiem and meridiem.lower() == "pm" and hour < 12:
+    meridiem = (meridiem or "").replace(".", "").lower()
+    if meridiem == "pm" and hour < 12:
         hour += 12
+    elif meridiem == "am" and hour == 12:
+        hour = 0
     elif not meridiem and 1 <= hour <= 7:
         hour += 12          # "after 5" means 5 pm in a class schedule
     return f"{hour:02d}:{minute:02d}"
@@ -134,7 +142,8 @@ def parse_catalog_filters(question):
 
 def topic_words(text):
     """What is left after removing filter words: the subject, if any."""
-    stripped = re.sub(r"\b\d{2,5}\b|[^\w' ]", " ", text.lower())
+    stripped = TIME_WORDS.sub(" ", text.lower())
+    stripped = re.sub(r"\b\d{2,5}\b|[^\w' ]", " ", stripped)
     words = [w for w in stripped.split() if w not in FILLER and len(w) > 1]
     for pattern in INSTRUCTOR_RES:
         match = pattern.search(text)

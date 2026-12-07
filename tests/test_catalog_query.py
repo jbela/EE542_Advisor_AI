@@ -41,6 +41,15 @@ class TestFilters(unittest.TestCase):
         self.assertTrue(parse_catalog_filters("How many 600-level courses are offered?")["count"])
         self.assertIsNone(parse_catalog_filters("Which courses cover machine learning?"))
 
+    def test_clock_times_are_filters_not_topics(self):
+        self.assertEqual(parse_catalog_filters("Which courses meet after 5pm?"),
+                         {"start_after": "17:00", "topic": None})
+        self.assertEqual(parse_catalog_filters("Which classes end before noon?"),
+                         {"end_before": "12:00", "topic": None})
+        self.assertEqual(parse_catalog_filters("Which courses start after 9:30 a.m.?")["start_after"],
+                         "09:30")
+        self.assertEqual(choose_retrieval_method("Which courses meet after 5pm?"), "catalog")
+
     def test_matching(self):
         self.assertEqual(matches("Which 500-level courses have no prerequisites?"), ["EE 503"])
         self.assertEqual(matches("Which courses meet on Fridays?"), ["EE 450"])

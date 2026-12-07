@@ -10,7 +10,7 @@ from backend.student_question import (
     is_personal_prerequisite,
     target_course,
 )
-from rag.prerequisite_evaluator import evaluate_prerequisites
+from rag.prerequisite_evaluator import evaluate_corequisites, evaluate_prerequisites
 
 
 def format_rule(rule):
@@ -46,10 +46,90 @@ def format_rule(rule):
 
 
 def assess_prerequisite_scenario(question, docs):
-    """Return a structured safe decision or None for ordinary questions."""
+    """Return a structured safe decision or None for ordinary questions.
+
+    Listed corequisites, when the current record has them, are checked too.
+    """
     if not is_personal_prerequisite(question):
         return None
     code = target_course(question)
+    result = _assess_prerequisites(question, code, docs)
+    coreq = assess_corequisites(question, code, docs)
+    if coreq is None:
+        return result
+    return {
+        "answer": result["answer"] + "\n\n" + coreq["answer"],
+        "decision_status": combine_statuses(
+            result["decision_status"], coreq["decision_status"]),
+    }
+
+
+def combine_statuses(*statuses):
+    """Both checks must pass; any failure fails; anything else is unknown."""
+    if "not_satisfied" in statuses:
+        return "not_satisfied"
+    if all(s in ("satisfied", "none_listed") for s in statuses):
+        return "satisfied"
+    return "unknown"
+
+
+def _current_record(code, docs):
+    """The single current-semester exact record for the target course."""
+    matches = [
+        (i, doc) for i, doc in enumerate(docs, 1)
+        if code and doc.get("course_code") == code
+        and doc.get("retrieval_method") == "exact"
+        and not doc.get("historical")
+        and str(doc.get("term_code")) == str(doc.get("requested_term"))
+    ]
+    return matches[0] if len(matches) == 1 else (None, None)
+
+
+def assess_corequisites(question, code, docs):
+    """Check listed corequisites against the student's reported courses.
+
+    Returns None when the current record lists no corequisites, so ordinary
+    prerequisite answers are unchanged.
+    """
+    i, doc = _current_record(code, docs)
+    if doc is None:
+        return None
+    rule = doc.get("corequisites_structured")
+    if not rule:
+        return None
+    term = format_term(doc.get("term_code"))
+    cite = f" [{i}]" if doc.get("url") else ""
+    formatted = format_rule(rule)
+    if formatted is None:
+        return {
+            "answer": (f"The {term} record for {code} lists corequisites, but their "
+                       f"logical relationship could not be interpreted safely.{cite} "
+                       "Please confirm them with the department."),
+            "decision_status": "unknown",
+        }
+    rule_line = (f"Listed corequisites for {code} in {term}: {formatted}. A corequisite "
+                 f"must be completed before or taken in the same term.{cite}")
+    statuses = completion_statuses(question)
+    if statuses is None:
+        return {"answer": rule_line, "decision_status": "unknown"}
+    status = evaluate_corequisites(
+        rule, statuses["completed"], statuses.get("concurrent", set()),
+        statuses["not_completed"],
+    )
+    if status == "satisfied":
+        line = (f"Based on the courses you reported completing or taking this term, "
+                f"you meet the listed corequisites for {code}.{cite}")
+    elif status == "not_satisfied":
+        line = (f"Based on what you reported, you have not met the listed corequisites "
+                f"for {code}; you would need to take them in the same term or "
+                f"complete them first.{cite}")
+    else:
+        line = (f"I cannot tell whether you meet the corequisites for {code} from the "
+                f"courses you mentioned.{cite}")
+    return {"answer": line + "\n\n" + rule_line, "decision_status": status}
+
+
+def _assess_prerequisites(question, code, docs):
     candidates = []
     for i, doc in enumerate(docs, 1):
         verification = doc.get("prerequisite_verification")

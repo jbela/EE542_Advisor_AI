@@ -1,5 +1,6 @@
 """Student question API backed by USC retrieval and local Ollama inference."""
 import asyncio
+import json
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -14,12 +15,15 @@ from backend.rag_service import get_context, format_term
 from backend.prerequisite_service import assess_prerequisite_scenario
 from backend.student_question import is_personal_prerequisite, target_course
 from backend.answer_quality import (
-    answer_exact_prerequisites, check_citations, requires_source_citations,
+    answer_exact_corequisites, answer_exact_prerequisites, check_citations,
+    requires_source_citations,
     citation_coverage, course_citation_issues, cite_exact_course_listings,
     normalize_citation_groups,
 )
 from backend.prompts import RETRY as RETRY_PROMPT, system_prompt
+from backend.academic_tools import TOOL_SPECS, run_tool, tool_source
 from backend.advisor_personas import frame_answer
+from backend.question_triage import classify_question, referral_text
 from backend.policy_answers import final_semester_answer
 from backend.course_schedule import headline, schedule_answer
 from backend.quality_improvements import (
@@ -40,25 +44,58 @@ TEMPERATURE = float(os.getenv("OLLAMA_TEMPERATURE", "0"))
 NUM_PREDICT = int(os.getenv("OLLAMA_NUM_PREDICT", "320"))
 RETRY_NUM_PREDICT = int(os.getenv("OLLAMA_RETRY_NUM_PREDICT", "280"))
 LLM_TIMEOUT = httpx.Timeout(float(os.getenv("OLLAMA_TIMEOUT", "180")), connect=10.0)
+# Offer the academic rule checks to the LLM as tools (Ollama function calling).
+LLM_TOOLS = os.getenv("TG_LLM_TOOLS", "0") == "1"
+MAX_TOOL_CALLS = 3
 
 log = logging.getLogger("trojan_guide")
 
 
+async def _ollama_message(messages, num_predict, tools=None):
+    """One non-streaming Ollama chat call; returns the assistant message."""
+    payload = {
+        "model": MODEL,
+        "messages": messages,
+        "stream": False,
+        "keep_alive": KEEP_ALIVE,
+        "options": {"num_predict": num_predict, "temperature": TEMPERATURE},
+    }
+    if tools:
+        payload["tools"] = tools
+    async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
+        response = await client.post(URL, json=payload)
+        response.raise_for_status()
+        return response.json()["message"]
+
+
 async def _ollama_chat(messages, num_predict):
     """One non-streaming Ollama chat call with the shared speed settings."""
-    async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
-        response = await client.post(
-            URL,
-            json={
-                "model": MODEL,
-                "messages": messages,
-                "stream": False,
-                "keep_alive": KEEP_ALIVE,
-                "options": {"num_predict": num_predict, "temperature": TEMPERATURE},
-            },
-        )
-        response.raise_for_status()
-        return response.json()["message"]["content"]
+    return (await _ollama_message(messages, num_predict))["content"]
+
+
+async def _answer_with_tools(messages, docs):
+    """Let the model call rule checks, then answer with their results.
+
+    Successful results become numbered sources, so the normal citation
+    check also covers claims taken from a tool.
+    """
+    message = await _ollama_message(messages, NUM_PREDICT, tools=TOOL_SPECS)
+    calls = (message.get("tool_calls") or [])[:MAX_TOOL_CALLS]
+    if not calls:
+        return message.get("content") or "", docs, messages, []
+    results, tool_docs, follow = [], [], [message]
+    for call in calls:
+        function = call.get("function") or {}
+        result = run_tool(function.get("name"), function.get("arguments"))
+        results.append(result)
+        content = result
+        if result["ok"]:
+            tool_docs.append(tool_source(result, len(tool_docs) + 1))
+            content = {**result, "cite_as": f"[{len(docs) + len(tool_docs)}]"}
+        follow.append({"role": "tool", "content": json.dumps(content, ensure_ascii=False)})
+    messages = messages + follow
+    answer = await _ollama_chat(messages, NUM_PREDICT)
+    return answer, docs + tool_docs, messages, results
 
 
 def _warm_retrieval():
@@ -154,6 +191,18 @@ def _response_sources(docs):
 @app.post("/ask")
 async def ask(data: Question):
     result = await _answer(data)
+    result.setdefault("answer_source", "rule")
+    # Who should handle the question: routine, advisor review, or a specialist.
+    triage = classify_question(data.question, result.get("decision_status"))
+    result["category"] = triage["category"]
+    result["category_reason"] = triage["reason"]
+    result["referrals"] = [
+        {key: office[key] for key in ("role", "name", "url", "reason")}
+        for office in triage["referrals"]
+    ]
+    note = referral_text(triage, result.get("answer"))
+    if note and isinstance(result.get("answer"), str):
+        result["answer"] = result["answer"].rstrip() + "\n\n" + note
     # The advisor's voice wraps the answer; the answer body is never changed.
     result["answer"] = frame_answer(data.advisor_id, result, data.question)
     return result
@@ -365,7 +414,8 @@ async def _answer(data: Question):
             "invalid_citations": [],
         }
 
-    direct = answer_exact_prerequisites(data.question, docs)
+    direct = (answer_exact_prerequisites(data.question, docs)
+              or answer_exact_corequisites(data.question, docs))
     if direct is not None:
         return {
             "answer": direct,
@@ -499,8 +549,12 @@ async def _answer(data: Question):
             "content": f"Sources:\n{context}\n\nQuestion: {data.question}",
         },
     ]
+    tool_calls = []
     try:
-        answer = await _ollama_chat(messages, NUM_PREDICT)
+        if LLM_TOOLS:
+            answer, docs, messages, tool_calls = await _answer_with_tools(messages, docs)
+        else:
+            answer = await _ollama_chat(messages, NUM_PREDICT)
     except httpx.TimeoutException as exc:
         raise HTTPException(status_code=504, detail="LLM request timed out") from exc
     except (httpx.HTTPError, KeyError, ValueError) as exc:
@@ -542,7 +596,9 @@ async def _answer(data: Question):
                 course_issues = retry_course_issues
         except (httpx.HTTPError, KeyError, ValueError):
             answer = None
+    answer_source = "llm"
     if answer is None or coverage["missing_citations"] or course_issues:
+        answer_source = "excerpt_fallback"
         # Grounded excerpts are more useful than a fabricated policy answer.
         answer = cite_safe_policy_excerpts(docs) or (
             "I found related USC sources, but couldn't produce an answer "
@@ -562,5 +618,7 @@ async def _answer(data: Question):
         "status": "review_required",
         "decision_status": "evidence_available",
         "invalid_citations": invalid,
+        "answer_source": answer_source,
+        "tool_calls": tool_calls,
         **coverage,
     }

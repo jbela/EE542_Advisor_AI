@@ -27,5 +27,52 @@
     "verify_policy_scope": true,
     "verify_effective_dates": true,
     "allow_unverified_approvals": false
+  },
+  "referral_offices": {
+    "international": {
+      "name": "USC Office of International Services (OIS)",
+      "short": "OIS",
+      "url": "https://ois.usc.edu/"
+    },
+    "accessibility": {
+      "name": "USC Office of Student Accessibility Services (OSAS)",
+      "short": "OSAS",
+      "url": "https://osas.usc.edu/current-students/accommodation-information/"
+    },
+    "registration": {
+      "name": "USC Registration Services",
+      "short": "Registration Services",
+      "url": "https://arr.usc.edu/registration-services/"
+    },
+    "degree_progress": {
+      "name": "USC Degree Progress",
+      "short": "Degree Progress",
+      "url": "https://arr.usc.edu/degree-progress/"
+    },
+    "financial_aid": {
+      "name": "USC Financial Aid Office",
+      "short": "Financial Aid",
+      "url": null
+    },
+    "wellbeing": {
+      "name": "USC Student Health counseling and mental health services",
+      "short": "Student Health",
+      "url": null
+    },
+    "instructor": {
+      "name": "the course instructor",
+      "short": "instructor",
+      "url": null
+    },
+    "advising_graduate": {
+      "name": "ECE graduate (MS) academic advising",
+      "short": "ECE graduate advising",
+      "url": "https://minghsiehece.usc.edu/students/registration/master-of-science/"
+    },
+    "advising_undergraduate": {
+      "name": "ECE undergraduate academic advising",
+      "short": "ECE undergraduate advising",
+      "url": "https://minghsiehece.usc.edu/academics/bs/"
+    }
   }
 }

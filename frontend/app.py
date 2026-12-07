@@ -1194,6 +1194,8 @@ if prompt:
         "sources": result["sources"],
         "status": result["status"],
         "decision_status": result.get("decision_status"),
+        "category": result.get("category"),
+        "referrals": result.get("referrals", []),
         "missing_citations": result.get("missing_citations", False),
         "invalid_citations": result.get("invalid_citations", []),
         "mode": mode,

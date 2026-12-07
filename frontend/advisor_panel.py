@@ -59,6 +59,9 @@ def render_advisor_picker(prefix, selected_id=None):
     return chosen
 
 def review_needed(message):
+    # The backend classifies each question; anything not routine goes to a person.
+    if message.get('category') in ('advisor_review', 'specialist_referral'):
+        return True
     return (message.get('decision_status') not in (None, 'evidence_available')
             or message.get('missing_citations', False)
             or bool(message.get('invalid_citations')) or not message.get('sources'))

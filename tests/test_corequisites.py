@@ -73,6 +73,14 @@ class TestQuestionParsing(unittest.TestCase):
         self.assertEqual(
             target_course("I'm taking EE 503 right now. Can I take EE 535?"), "EE 535")
 
+    def test_status_claim_semester_is_not_the_question_semester(self):
+        from backend.student_question import without_status_claims
+        from rag.advisor_retrieval import extract_semester
+        question = "I'm currently taking EE 503 this semester. Can I take EE 535?"
+        self.assertIsNone(extract_semester(without_status_claims(question)))
+        self.assertEqual(extract_semester(without_status_claims(
+            "I'm taking EE 503 this semester. Can I take EE 535 in Spring 2027?")), "20271")
+
     def test_plain_completion_has_no_concurrent_key(self):
         self.assertNotIn("concurrent", completion_statuses(
             "I have completed EE 503. Can I take EE 562?"))

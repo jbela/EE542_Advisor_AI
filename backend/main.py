@@ -13,7 +13,9 @@ from backend.advisor_email_service import get_demo_advising_response
 
 from backend.rag_service import get_context, format_term
 from backend.prerequisite_service import assess_prerequisite_scenario
-from backend.student_question import is_personal_prerequisite, target_course
+from backend.student_question import (
+    is_personal_prerequisite, target_course, without_status_claims,
+)
 from backend.answer_quality import (
     answer_exact_corequisites, answer_exact_prerequisites, check_citations,
     requires_source_citations,
@@ -214,7 +216,9 @@ async def ask(data: Question):
 async def _answer(data: Question):
     question = data.question
     course_codes = extract_course_codes(question)
-    requested_term = extract_semester(question)
+    # "I'm taking EE 503 this semester" dates the student's own course, not
+    # the semester being asked about.
+    requested_term = extract_semester(without_status_claims(question))
     if data.include_demo_updates:
         if os.getenv("ALLOW_ADVISOR_EMAIL_DEMO") != "1":
             raise HTTPException(

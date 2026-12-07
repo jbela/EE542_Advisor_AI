@@ -67,6 +67,17 @@ def is_personal_prerequisite(question):
     return bool(PERSONAL.search(question) and ELIGIBILITY.search(question))
 
 
+def without_status_claims(question):
+    """The question minus "I'm taking EE 503 this semester"-style statements.
+
+    The semester in such a statement says when the student takes that
+    course, not which semester the question is about.
+    """
+    text = question.replace("’", "'")
+    claim = re.compile(CONCURRENT_CLAIM.pattern + r"(?:\s*" + CONCURRENT_TAIL.pattern + r")?", re.I)
+    return claim.sub(" ", text)
+
+
 def target_course(question):
     """Return an unambiguous requested course; never guess from a course list."""
     # "I'm taking EE 503 this term" describes the student, not the target.

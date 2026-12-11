@@ -1,4 +1,9 @@
 """Advisor selection and review-request UI previews; no messages are sent."""
+import os
+import secrets
+from uuid import uuid4
+
+import requests
 import base64
 import json
 import re
@@ -7,6 +12,14 @@ from pathlib import Path
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parent
+
+REVIEW_API_URL = os.getenv(
+    "USC_ADVISOR_REVIEW_API_URL",
+    os.getenv(
+        "USC_ADVISOR_API_URL",
+        "http://127.0.0.1:8000/ask",
+    ).rsplit("/", 1)[0] + "/review-requests",
+)
 
 def load_profiles():
     return json.loads((ROOT / 'advisor_profiles.json').read_text(encoding='utf-8'))
@@ -91,26 +104,44 @@ def render_review_request(
     message, question, context, prefix,
     allow_advisor_change=False,
 ):
-    saved = message.get('review_preview')
+    saved = message.get("review_request")
+
     if saved:
+        request = saved["request"]
+        profile = get_profile(request["advisor_id"])
+
+        advisor_name = (
+            "Any available ECE advisor"
+            if request["advisor_id"] == "any"
+            else (
+                profile["name"]
+                if profile
+                else request["advisor_id"]
+            )
+        )
+
         with st.container(border=True):
-            st.markdown('**Demo · Waiting for advisor review**')
-            st.write(f"**Reviewer:** {saved['advisor_name']}")
-            st.write(f"**Question:** {saved['question']}")
-            st.caption(f"Email notification: {saved['reply_email']}" if saved['reply_email'] else 'Email notification: off')
-            with st.expander('Conversation context'):
-                for item in saved['context']:
-                    st.write(f"{item['role'].title()}: {item['content']}")
-            if st.button('Edit request', key=f'{prefix}_edit'):
-                st.session_state[f'{prefix}_route'] = (
-                    'Any available advisor' if saved['advisor_id'] == 'any' else 'Choose an advisor'
+            st.markdown("**Request received**")
+            st.caption("Status: Pending processing")
+            st.caption(f"Request ID: {saved['request_id']}")
+
+            st.write(f"**Reviewer:** {advisor_name}")
+            st.write("**Question:**")
+            st.write(request["question"])
+
+            if request.get("reply_email"):
+                st.caption(f"Reply email: {request['reply_email']}")
+            else:
+                st.caption(
+                    "No reply email was provided for this earlier request."
                 )
-                st.session_state[f'{prefix}_target'] = saved['advisor_id']
-                st.session_state[f'{prefix}_notify'] = bool(saved['reply_email'])
-                st.session_state[f'{prefix}_email'] = (saved['reply_email'] or '').removesuffix('@usc.edu')
-                message.pop('review_preview', None)
-                message['review_open'] = True
-                st.rerun()
+
+            with st.expander("Conversation context"):
+                for item in request.get("context", []):
+                    st.write(
+                        f"{item['role'].title()}: {item['content']}"
+                    )
+
         return
     if not message.get("review_open"):
         chat = st.session_state["chats"][
@@ -171,7 +202,6 @@ def render_review_request(
                              horizontal=True, key=f'{prefix}_route')
             if route == 'Any available advisor':
                 target, target_name = 'any', 'Any available ECE advisor'
-                st.caption('No preference for a specific advisor.')
             else:
                 target = st.session_state.get(f'{prefix}_target')
                 chosen = render_advisor_picker(f'{prefix}_picker', target)
@@ -180,44 +210,159 @@ def render_review_request(
                     target = chosen
                 selected = get_profile(target)
                 target_name = selected['name'] if selected else None
-        notify = st.checkbox('Notify me by email', key=f'{prefix}_notify')
-        reply_email = None
-        if notify:
-            with st.container(width=360):
-                local_col, domain_col = st.columns(
-                    [3, 1],
-                    gap="small",
-                    vertical_alignment="bottom",
+        st.markdown("**Enter your USC email to receive their reply.**")
+
+        with st.container(width=360):
+            local_col, domain_col = st.columns(
+                [3, 1],
+                gap="small",
+                vertical_alignment="bottom",
+            )
+
+            with local_col:
+                username = st.text_input(
+                    "USC email username",
+                    placeholder="Your USC username",
+                    max_chars=64,
+                    key=f"{prefix}_email",
+                    label_visibility="collapsed",
                 )
-                with local_col:
-                    username = st.text_input(
-                        "USC email username",
-                        placeholder="Your USC username",
-                        max_chars=64,
-                        key=f"{prefix}_email",
-                    )
-                with domain_col:
-                    st.html(
-                        '<div style="height:40px;display:flex;'
-                        'align-items:center;white-space:nowrap;">'
-                        '@usc.edu</div>'
-                    )
-            reply_email = build_reply_email(username)
+
+            with domain_col:
+                st.html(
+                    '<div style="height:40px;display:flex;'
+                    'align-items:center;white-space:nowrap;">'
+                    '@usc.edu</div>'
+                )
+
+        reply_email = build_reply_email(username)
+
+        if username.strip() and reply_email is None:
+            st.error(
+                "Enter only your USC username, without @usc.edu."
+            )
         with st.container(horizontal=True, gap='small'):
             submit = st.button('Request review', key=f'{prefix}_submit', type='primary',
-                               disabled=not target_name, width=130)
+                               disabled=not target_name or reply_email is None, width=130)
             cancel = st.button(
                 "Cancel", key=f"{prefix}_cancel", width=130
             )
         if submit:
-            if notify and reply_email is None:
-                st.warning('Enter a valid USC email username, without @usc.edu.')
+            if reply_email is None:
+                st.warning(
+                    "Enter a valid USC email username, without @usc.edu."
+                )
             else:
-                message['review_preview'] = {'advisor_id': target, 'advisor_name': target_name,
-                    'question': question, 'context': context, 'reply_email': reply_email if notify else None}
-                st.rerun()
+                try:
+                    with st.spinner("Saving your review request..."):
+                        saved = submit_review_request(
+                            message=message,
+                            question=question,
+                            context=context,
+                            advisor_id=target,
+                            reply_email=reply_email,
+                        )
+
+                except requests.exceptions.HTTPError as exc:
+                    status_code = exc.response.status_code
+
+                    if status_code == 422:
+                        st.error(
+                            "Some request details are invalid. "
+                            "Check the question, advisor and email."
+                        )
+                    elif status_code == 409:
+                        st.error(
+                            "This submission conflicts with an existing request."
+                        )
+                    else:
+                        st.error(
+                            f"Could not save the request "
+                            f"(HTTP {status_code}). Please try again."
+                        )
+
+                except (requests.exceptions.RequestException, ValueError):
+                    st.error(
+                        "Could not confirm that your request was saved. "
+                        "Check the backend connection and try again."
+                    )
+
+                else:
+                    message["review_request"] = saved
+                    message["review_open"] = False
+                    st.rerun()
         if cancel:
             message['review_open'] = False
             st.rerun()
         if chosen:
             st.rerun()
+
+def submit_review_request(
+    message, question, context, advisor_id, reply_email
+):
+    if "review_access_token" not in st.session_state:
+        st.session_state["review_access_token"] = secrets.token_urlsafe(32)
+
+    sources = []
+    for source in message.get("sources", [])[:20]:
+        sources.append({
+            "title": str(source.get("title") or "Source")[:1000],
+            "url": source.get("url"),
+            "id": (
+                str(source["id"])
+                if source.get("id") is not None
+                else None
+            ),
+        })
+
+    recent_context = [
+        {
+            "role": item["role"],
+            "content": str(item["content"])[:12000],
+        }
+        for item in context
+        if item.get("role") in ("user", "assistant")
+        and item.get("content")
+    ][-20:]
+
+    payload = {
+        "question": question,
+        "advisor_id": advisor_id,
+        "context": recent_context,
+        "ai_answer": str(message.get("content", ""))[:12000],
+        "sources": sources,
+        "reply_email": reply_email,
+    }
+
+    attempt = message.get("review_submission")
+
+    if attempt is None or attempt["payload"] != payload:
+        attempt = {
+            "submission_id": str(uuid4()),
+            "payload": payload,
+        }
+        message["review_submission"] = attempt
+
+    response = requests.post(
+        REVIEW_API_URL,
+        headers={
+            "X-Review-Token": st.session_state["review_access_token"],
+        },
+        json={
+            **attempt["payload"],
+            "submission_id": attempt["submission_id"],
+        },
+        timeout=15,
+    )
+    response.raise_for_status()
+
+    saved = response.json()
+
+    if (
+        not isinstance(saved, dict)
+        or not saved.get("request_id")
+        or not isinstance(saved.get("request"), dict)
+    ):
+        raise ValueError("Invalid review API response.")
+
+    return saved

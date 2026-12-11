@@ -1144,7 +1144,7 @@ for message_index, message in enumerate(messages):
                 )
                 if chosen:
                     chat["advisor_id"] = chosen
-                    if message.get("review_open") and not message.get("review_preview"):
+                    if message.get("review_open") and not message.get("review_request"):
                         message["review_advisor_id"] = chosen
                     message["show_advisor_picker"] = False
                     st.rerun()

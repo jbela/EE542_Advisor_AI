@@ -35,3 +35,6 @@ data/processed/advisor_updates/
 
 # Generated fine-tuning data
 data/finetune/
+
+# Private advisor review requests
+/data/private/

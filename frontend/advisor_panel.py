@@ -212,18 +212,27 @@ def render_saved_review(message, prefix):
                 f"Reply email: {request['reply_email']}"
             )
 
-        with st.expander("Conversation context"):
-            for item in request.get("context", []):
-                text = (
-                    clean_review_text(item["content"])
-                    if item["role"] == "assistant"
-                    else item["content"]
-                )
+            if (
+                request.get("include_conversation")
+                and request.get("context")
+            ):
+                with st.expander("Shared conversation"):
+                    for item in request["context"]:
+                        text = (
+                            clean_review_text(item["content"])
+                            if item["role"] == "assistant"
+                            else item["content"]
+                        )
 
-                if text:
-                    st.write(
-                        f"{item['role'].title()}: {text}"
-                    )
+                        if text:
+                            speaker = (
+                                "Student"
+                                if item["role"] == "user"
+                                else "Trojan Guide"
+                            )
+
+                            st.markdown(f"**{speaker}**")
+                            st.write(text)
 
         if message.get("review_delivery_error"):
             st.warning(message["review_delivery_error"])
@@ -336,6 +345,37 @@ def render_review_request(
                     target = chosen
                 selected = get_profile(target)
                 target_name = selected['name'] if selected else None
+        include_conversation = st.checkbox(
+            "Include chat history",
+            value=False,
+            key=f"{prefix}_include_conversation",
+            help=(
+                "Share up to 20 recent messages from this chat. "
+                "Leave unchecked to send only your question."
+            ),
+        )
+
+        shared_context = (
+            prepare_review_context(context)
+            if include_conversation
+            else []
+        )
+
+        if include_conversation:
+            with st.expander("Preview conversation to share"):
+                if not shared_context:
+                    st.caption("No conversation is available to share.")
+
+                for turn in shared_context:
+                    speaker = (
+                        "Student"
+                        if turn["role"] == "user"
+                        else "Trojan Guide"
+                    )
+
+                    st.markdown(f"**{speaker}**")
+                    st.write(turn["content"])
+
         st.markdown("**Enter your USC email to receive their reply.**")
 
         with st.container(width=360):
@@ -387,6 +427,7 @@ def render_review_request(
                             context=context,
                             advisor_id=target,
                             reply_email=reply_email,
+                            include_conversation=include_conversation,
                         )
 
                 except requests.exceptions.HTTPError as exc:
@@ -444,40 +485,55 @@ def render_review_request(
         if chosen:
             st.rerun()
 
-def submit_review_request(
-    message, question, context, advisor_id, reply_email
-):
-    if "review_access_token" not in st.session_state:
-        st.session_state["review_access_token"] = secrets.token_urlsafe(32)
-
-    sources = []
-    for source in message.get("sources", [])[:20]:
-        sources.append({
-            "title": str(source.get("title") or "Source")[:1000],
-            "url": source.get("url"),
-            "id": (
-                str(source["id"])
-                if source.get("id") is not None
-                else None
-            ),
-        })
-
-    recent_context = [
-        {
-            "role": item["role"],
-            "content": str(item["content"])[:12000],
-        }
+def prepare_review_context(context):
+    recent = [
+        item
         for item in context
         if item.get("role") in ("user", "assistant")
         and item.get("content")
     ][-20:]
 
+    shared = []
+
+    for item in recent:
+        text = str(item["content"])[:12000]
+
+        if item["role"] == "assistant":
+            text = clean_review_text(text)
+
+        if text.strip():
+            shared.append({
+                "role": item["role"],
+                "content": text,
+            })
+
+    return shared
+
+def submit_review_request(
+    message,
+    question,
+    context,
+    advisor_id,
+    reply_email,
+    *,
+    include_conversation=False,
+):
+    if "review_access_token" not in st.session_state:
+        st.session_state["review_access_token"] = secrets.token_urlsafe(32)
+
+    recent_context = (
+        prepare_review_context(context)
+        if include_conversation
+        else []
+    )
+
     payload = {
         "question": question,
         "advisor_id": advisor_id,
+        "include_conversation": include_conversation,
         "context": recent_context,
-        "ai_answer": str(message.get("content", ""))[:12000],
-        "sources": sources,
+        "ai_answer": "",
+        "sources": [],
         "reply_email": reply_email,
     }
 

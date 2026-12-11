@@ -64,15 +64,18 @@ def build_review_email(review):
         f"Request ID: {request_id}",
         "",
         f"Student Question: {request['question']}",
+        "",
+        "How to Respond:",
+        "Please reply directly to this email with your response "
+        "above the quoted message.",
+        "Please leave the Request ID in the quoted message.",
     ]
 
-    conversation = request.get("context") or []
-
-    if not conversation and request.get("ai_answer"):
-        conversation = [{
-            "role": "assistant",
-            "content": request["ai_answer"],
-        }]
+    conversation = (
+        request.get("context") or []
+        if request.get("include_conversation") is True
+        else []
+    )
 
     conversation_html = []
 
@@ -111,11 +114,6 @@ def build_review_email(review):
 
     lines.extend([
         "",
-        "How to Respond:",
-        "Please reply directly to this email with your response "
-        "above the quoted message.",
-        "Please leave the Request ID in the quoted message.",
-        "",
         "Thank you!",
         "USC Trojan Guide",
     ])
@@ -153,8 +151,6 @@ def build_review_email(review):
         f'{html_text(request["question"])}</div>'
         '</div>'
 
-        f'{conversation_section}'
-
         '<div style="margin-top:24px;padding-top:16px;'
         'border-top:1px solid #e8e8e8;">'
         '<p style="margin:0 0 8px;">'
@@ -167,6 +163,8 @@ def build_review_email(review):
         'Please leave the <strong>Request ID</strong> '
         'in the quoted message.</p>'
         '</div>'
+
+        f'{conversation_section}'
 
         '<p style="margin:22px 0 0;">'
         'Thank you!<br>'

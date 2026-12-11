@@ -7,8 +7,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, Response
-from pydantic import BaseModel, ConfigDict, Field, field_validator
-
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from backend.review_store import ReviewStore, SubmissionConflict
 from config.institution_context import get_active_institution_id
 
@@ -53,7 +52,7 @@ class ReviewSubmission(BaseModel):
     submission_id: UUID
     question: str = Field(min_length=1, max_length=2000)
     advisor_id: str = Field(min_length=1, max_length=64)
-
+    include_conversation: bool = False
     context: list[ConversationTurn] = Field(
         default_factory=list, max_length=20
     )
@@ -96,6 +95,14 @@ class ReviewSubmission(BaseModel):
 
         return value
 
+    @model_validator(mode="after")
+    def apply_conversation_preference(self):
+        if not self.include_conversation:
+            self.context = []
+            self.ai_answer = ""
+            self.sources = []
+
+        return self
 
 @router.post("", status_code=201)
 def create_review_request(

@@ -12,6 +12,11 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from backend.review_store import ReviewStore, SubmissionConflict
 from config.institution_context import get_active_institution_id
 
+from backend.review_mailer import (
+    build_review_email,
+    send_review_email,
+)
+from ingestion.import_advisor_emails import get_service
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -157,3 +162,91 @@ def get_review_request(
 
     response.headers["Cache-Control"] = "no-store"
     return saved
+
+@router.post("/{request_id}/dispatch")
+def dispatch_review_request(
+    request_id: UUID,
+    response: Response,
+    access_token: AccessToken,
+):
+    store = ReviewStore()
+    institution_id = get_active_institution_id()
+
+    review = store.get(
+        request_id,
+        access_token=access_token,
+        institution_id=institution_id,
+    )
+
+    if review is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Review request not found.",
+        )
+
+    response.headers["Cache-Control"] = "no-store"
+
+    # Repeated calls return the existing state without sending again.
+    if review["status"] != "received":
+        return review
+
+    if not review["request"].get("reply_email"):
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "This earlier request has no reply email. "
+                "Please submit a new request with your USC email."
+            ),
+        )
+
+    # Check configuration and authentication before reserving delivery.
+    try:
+        message = build_review_email(review)
+        service = get_service()
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Could not prepare the review email. "
+                "Check the recipient configuration and Gmail login."
+            ),
+        ) from None
+
+    claimed = store.begin_delivery(
+        request_id,
+        recipient=str(message["To"]),
+        rfc_message_id=str(message["Message-ID"]),
+    )
+
+    if not claimed:
+        return store.get(
+            request_id,
+            access_token=access_token,
+            institution_id=institution_id,
+        )
+
+    try:
+        result = send_review_email(
+            review,
+            prepared_message=message,
+            service=service,
+        )
+        store.finish_delivery(request_id, result)
+
+    except Exception:
+        store.mark_delivery_uncertain(request_id)
+
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Could not confirm email delivery. "
+                "Automatic resending is blocked. "
+                "Check the project Gmail Sent folder."
+            ),
+        ) from None
+
+    return store.get(
+        request_id,
+        access_token=access_token,
+        institution_id=institution_id,
+    )

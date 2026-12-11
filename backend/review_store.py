@@ -47,6 +47,15 @@ class ReviewStore:
                 )
             """)
 
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS review_deliveries (
+                    request_id TEXT PRIMARY KEY,
+                    state TEXT NOT NULL,
+                    metadata TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+            """)
+
             with connection:
                 yield connection
         finally:
@@ -137,3 +146,124 @@ class ReviewStore:
             ).fetchone()
 
             return self._view(row)
+
+    def begin_delivery(self, request_id, *, recipient, rfc_message_id):
+        """Reserve a request for one delivery attempt."""
+        request_id = str(request_id)
+        now = datetime.now(timezone.utc).isoformat()
+
+        metadata = json.dumps({
+            "recipient": recipient,
+            "rfc_message_id": rfc_message_id,
+        })
+
+        with self._database() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+
+            request = connection.execute(
+                "SELECT status FROM review_requests WHERE request_id = ?",
+                (request_id,),
+            ).fetchone()
+
+            if request is None:
+                raise ValueError("Review request not found.")
+
+            if request["status"] != "received":
+                return False
+
+            inserted = connection.execute(
+                """
+                INSERT OR IGNORE INTO review_deliveries (
+                    request_id, state, metadata, updated_at
+                ) VALUES (?, ?, ?, ?)
+                """,
+                (request_id, "sending", metadata, now),
+            )
+
+            if inserted.rowcount != 1:
+                return False
+
+            connection.execute(
+                """
+                UPDATE review_requests
+                SET status = ?, updated_at = ?
+                WHERE request_id = ?
+                """,
+                ("sending", now, request_id),
+            )
+
+            return True
+
+    def finish_delivery(self, request_id, result):
+        """Record a confirmed Gmail send result."""
+        if not result.get("gmail_message_id"):
+            raise ValueError("A Gmail message ID is required.")
+
+        request_id = str(request_id)
+        now = datetime.now(timezone.utc).isoformat()
+
+        with self._database() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+
+            delivery = connection.execute(
+                "SELECT * FROM review_deliveries WHERE request_id = ?",
+                (request_id,),
+            ).fetchone()
+
+            if delivery is None or delivery["state"] != "sending":
+                raise ValueError("No active delivery attempt.")
+
+            metadata = json.loads(delivery["metadata"])
+
+            if (
+                result.get("recipient") != metadata["recipient"]
+                or result.get("rfc_message_id") != metadata["rfc_message_id"]
+            ):
+                raise ValueError("Delivery details do not match.")
+
+            metadata.update(result)
+
+            connection.execute(
+                """
+                UPDATE review_deliveries
+                SET state = ?, metadata = ?, updated_at = ?
+                WHERE request_id = ?
+                """,
+                ("sent", json.dumps(metadata), now, request_id),
+            )
+
+            connection.execute(
+                """
+                UPDATE review_requests
+                SET status = ?, updated_at = ?
+                WHERE request_id = ?
+                """,
+                ("waiting_for_advisor", now, request_id),
+            )
+
+    def mark_delivery_uncertain(self, request_id):
+        """Prevent automatic retries when the send outcome is unknown."""
+        request_id = str(request_id)
+        now = datetime.now(timezone.utc).isoformat()
+
+        with self._database() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+
+            updated = connection.execute(
+                """
+                UPDATE review_deliveries
+                SET state = ?, updated_at = ?
+                WHERE request_id = ? AND state = ?
+                """,
+                ("uncertain", now, request_id, "sending"),
+            )
+
+            if updated.rowcount:
+                connection.execute(
+                    """
+                    UPDATE review_requests
+                    SET status = ?, updated_at = ?
+                    WHERE request_id = ?
+                    """,
+                    ("delivery_uncertain", now, request_id),
+                )

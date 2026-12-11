@@ -10,7 +10,10 @@ SECRETS = ROOT / ".secrets"
 CREDENTIALS_FILE = SECRETS / "gmail_credentials.json"
 TOKEN_FILE = SECRETS / "gmail_token.json"
 
-SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
+SCOPES = [
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.send",
+]
 EXPECTED_ACCOUNT = "usctrojanguide@gmail.com"
 
 
@@ -37,7 +40,7 @@ def main():
             credentials = flow.run_local_server(
                 port=0,
                 login_hint=EXPECTED_ACCOUNT,
-                prompt="select_account",
+                prompt="consent select_account",
                 timeout_seconds=300,
             )
 

@@ -616,6 +616,9 @@ def get_api_response(question: str, advisor_id: str | None = None) -> dict:
             "sources": sources,
             "status": data.get("status", "unknown"),
             "decision_status": data.get("decision_status"),
+            "category": data.get("category"),
+            "category_reason": data.get("category_reason"),
+            "referrals": data.get("referrals", []),
             "missing_citations": data.get("missing_citations", False),
             "invalid_citations": data.get("invalid_citations", []),
         }
@@ -1141,7 +1144,7 @@ for message_index, message in enumerate(messages):
                 )
                 if chosen:
                     chat["advisor_id"] = chosen
-                    if message.get("review_open") and not message.get("review_preview"):
+                    if message.get("review_open") and not message.get("review_request"):
                         message["review_advisor_id"] = chosen
                     message["show_advisor_picker"] = False
                     st.rerun()
@@ -1195,6 +1198,7 @@ if prompt:
         "status": result["status"],
         "decision_status": result.get("decision_status"),
         "category": result.get("category"),
+        "category_reason": result.get("category_reason"),
         "referrals": result.get("referrals", []),
         "missing_citations": result.get("missing_citations", False),
         "invalid_citations": result.get("invalid_citations", []),

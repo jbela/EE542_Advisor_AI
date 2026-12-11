@@ -34,6 +34,7 @@ from backend.quality_improvements import (
     course_discovery_answer, catalog_availability_answer,
     clearance_evidence_answer, cite_safe_policy_excerpts, citation_problems,
 )
+from backend.review_api import router as review_router
 from rag.evidence_sufficiency import classify_evidence
 from rag.advisor_retrieval import choose_retrieval_method, extract_semester
 from rag.course_lookup import extract_course_codes
@@ -142,6 +143,7 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="USC Advisor AI Backend", lifespan=lifespan)
+app.include_router(review_router)
 
 
 class Question(BaseModel):

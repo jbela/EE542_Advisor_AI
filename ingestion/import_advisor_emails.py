@@ -28,7 +28,10 @@ ROOT = Path(__file__).resolve().parents[1]
 TOKEN_FILE = ROOT / ".secrets" / "gmail_token.json"
 OUTPUT_DIR = ROOT / "data" / "processed" / "advisor_updates"
 
-SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
+SCOPES = [
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.send",
+]
 EXPECTED_ACCOUNT = "usctrojanguide@gmail.com"
 
 FIELDS = {

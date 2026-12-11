@@ -16,7 +16,6 @@ ROOT = Path(__file__).resolve().parents[1]
 class SubmissionConflict(Exception):
     """The same submission ID was reused with different content."""
 
-
 class ReviewStore:
     def __init__(self, path=None):
         self.path = Path(
@@ -53,6 +52,18 @@ class ReviewStore:
                     state TEXT NOT NULL,
                     metadata TEXT NOT NULL,
                     updated_at TEXT NOT NULL
+                )
+            """)
+
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS review_replies (
+                    gmail_message_id TEXT PRIMARY KEY,
+                    request_id TEXT NOT NULL,
+                    gmail_thread_id TEXT NOT NULL,
+                    sender TEXT NOT NULL,
+                    answer TEXT NOT NULL,
+                    received_ms INTEGER NOT NULL,
+                    saved_at TEXT NOT NULL
                 )
             """)
 
@@ -145,7 +156,35 @@ class ReviewStore:
                 (str(request_id), owner_hash, institution_id),
             ).fetchone()
 
-            return self._view(row)
+            view = self._view(row)
+
+            if view is None:
+                return None
+
+            reply = connection.execute(
+                """
+                SELECT answer, received_ms
+                FROM review_replies
+                WHERE request_id = ?
+                ORDER BY received_ms DESC, gmail_message_id DESC
+                LIMIT 1
+                """,
+                (str(request_id),),
+            ).fetchone()
+
+            view["advisor_reply"] = (
+                {
+                    "answer": reply["answer"],
+                    "received_at": datetime.fromtimestamp(
+                        reply["received_ms"] / 1000,
+                        timezone.utc,
+                    ).isoformat(),
+                }
+                if reply is not None
+                else None
+            )
+
+            return view
 
     def begin_delivery(self, request_id, *, recipient, rfc_message_id):
         """Reserve a request for one delivery attempt."""
@@ -267,3 +306,124 @@ class ReviewStore:
                     """,
                     ("delivery_uncertain", now, request_id),
                 )
+
+    def sent_reviews(self):
+        """Return confirmed deliveries for matching incoming replies."""
+        with self._database() as connection:
+            rows = connection.execute(
+                """
+                SELECT request_id, metadata
+                FROM review_deliveries
+                WHERE state = 'sent'
+                """
+            ).fetchall()
+
+            return [
+                {
+                    "request_id": row["request_id"],
+                    **json.loads(row["metadata"]),
+                }
+                for row in rows
+            ]
+
+    def record_advisor_reply(
+        self,
+        request_id,
+        *,
+        gmail_message_id,
+        gmail_thread_id,
+        sender,
+        answer,
+        received_ms,
+    ):
+        """Save a reply from the recipient assigned to this request."""
+        request_id = str(request_id)
+        sender = sender.strip().lower()
+        answer = answer.strip()
+        received_ms = int(received_ms)
+
+        if not answer or len(answer) > 12000:
+            raise ValueError("The advisor reply is empty or too long.")
+
+        if received_ms <= 0:
+            raise ValueError("Invalid reply timestamp.")
+
+        now = datetime.now(timezone.utc).isoformat()
+
+        with self._database() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+
+            delivery = connection.execute(
+                """
+                SELECT metadata FROM review_deliveries
+                WHERE request_id = ? AND state = 'sent'
+                """,
+                (request_id,),
+            ).fetchone()
+
+            if delivery is None:
+                raise ValueError("No confirmed delivery for this request.")
+
+            metadata = json.loads(delivery["metadata"])
+
+            if sender != metadata["recipient"].strip().lower():
+                raise ValueError("The sender is not the assigned reviewer.")
+
+            if gmail_thread_id != metadata.get("gmail_thread_id"):
+                raise ValueError("The reply belongs to a different thread.")
+
+            existing = connection.execute(
+                """
+                SELECT request_id FROM review_replies
+                WHERE gmail_message_id = ?
+                """,
+                (gmail_message_id,),
+            ).fetchone()
+
+            if existing is not None:
+                if existing["request_id"] != request_id:
+                    raise ValueError(
+                        "This reply is already linked to another request."
+                    )
+                return False
+
+            connection.execute(
+                """
+                INSERT INTO review_replies (
+                    gmail_message_id, request_id, gmail_thread_id,
+                    sender, answer, received_ms, saved_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    gmail_message_id,
+                    request_id,
+                    gmail_thread_id,
+                    sender,
+                    answer,
+                    received_ms,
+                    now,
+                ),
+            )
+
+            connection.execute(
+                """
+                UPDATE review_requests
+                SET status = ?, updated_at = ?
+                WHERE request_id = ?
+                """,
+                ("answered", now, request_id),
+            )
+
+            return True
+
+    def has_reply(self, gmail_message_id):
+        with self._database() as connection:
+            row = connection.execute(
+                """
+                SELECT 1 FROM review_replies
+                WHERE gmail_message_id = ?
+                """,
+                (gmail_message_id,),
+            ).fetchone()
+
+            return row is not None

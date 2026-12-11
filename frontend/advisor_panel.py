@@ -130,109 +130,144 @@ def call_saved_review_api(request_id, *, dispatch=False):
 
     return saved
 
+@st.fragment
+def render_saved_review(message, prefix):
+    saved = message.get("review_request")
+
+    if not saved:
+        return
+
+    refresh_failed = False
+
+    try:
+        saved = call_saved_review_api(saved["request_id"])
+        message["review_request"] = saved
+
+        if saved.get("status") in (
+            "waiting_for_advisor",
+            "answered",
+        ):
+            message.pop("review_delivery_error", None)
+
+    except (
+        requests.exceptions.RequestException,
+        ValueError,
+    ):
+        refresh_failed = True
+
+    request = saved["request"]
+    status = saved.get("status", "received")
+    profile = get_profile(request["advisor_id"])
+
+    advisor_name = (
+        "Any available ECE advisor"
+        if request["advisor_id"] == "any"
+        else (
+            profile["name"]
+            if profile
+            else request["advisor_id"]
+        )
+    )
+
+    titles = {
+        "received": "Request received",
+        "sending": "Sending review request",
+        "waiting_for_advisor": "Waiting for advisor review",
+        "delivery_uncertain": "Delivery needs confirmation",
+        "answered": "Advisor response received",
+    }
+
+    labels = {
+        "received": "Pending delivery",
+        "sending": "Sending",
+        "waiting_for_advisor": "Sent · Awaiting advisor response",
+        "delivery_uncertain": "Delivery outcome unknown",
+        "answered": "Reviewed · Reply received",
+    }
+
+    with st.container(border=True):
+        st.markdown(
+            f"**{titles.get(status, 'Review request')}**"
+        )
+        st.caption(f"Status: {labels.get(status, status)}")
+
+        if refresh_failed:
+            st.caption(
+                "Status is temporarily unavailable. "
+                "Showing the last confirmed state."
+            )
+
+        st.write(f"**Reviewer:** {advisor_name}")
+        st.write("**Question:**")
+        st.write(request["question"])
+
+        reply = saved.get("advisor_reply")
+
+        if status == "answered" and reply:
+            st.markdown("**Advisor response**")
+            st.write(reply["answer"])
+
+        if request.get("reply_email"):
+            st.caption(
+                f"Reply email: {request['reply_email']}"
+            )
+
+        with st.expander("Conversation context"):
+            for item in request.get("context", []):
+                text = (
+                    clean_review_text(item["content"])
+                    if item["role"] == "assistant"
+                    else item["content"]
+                )
+
+                if text:
+                    st.write(
+                        f"{item['role'].title()}: {text}"
+                    )
+
+        if message.get("review_delivery_error"):
+            st.warning(message["review_delivery_error"])
+
+        if status == "delivery_uncertain":
+            st.warning(
+                "Delivery needs to be checked by the project team. "
+                "Automatic resending is disabled."
+            )
+
+        if status == "received":
+            if st.button(
+                "Send request",
+                key=f"{prefix}_send_saved",
+                type="primary",
+            ):
+                try:
+                    with st.spinner("Sending request..."):
+                        updated = call_saved_review_api(
+                            saved["request_id"],
+                            dispatch=True,
+                        )
+
+                    message["review_request"] = updated
+                    message.pop("review_delivery_error", None)
+
+                except (
+                    requests.exceptions.RequestException,
+                    ValueError,
+                ):
+                    st.error(
+                        "Could not confirm delivery. "
+                        "Please try again later."
+                    )
+
+                else:
+                    st.rerun()
+
 def render_review_request(
     message, question, context, prefix,
     allow_advisor_change=False,
 ):
-    saved = message.get("review_request")
-
-    if saved:
-        request = saved["request"]
-        status = saved.get("status", "received")
-        profile = get_profile(request["advisor_id"])
-
-        advisor_name = (
-            "Any available ECE advisor"
-            if request["advisor_id"] == "any"
-            else (
-                profile["name"]
-                if profile
-                else request["advisor_id"]
-            )
-        )
-
-        titles = {
-            "received": "Request received",
-            "sending": "Sending review request",
-            "waiting_for_advisor": "Waiting for advisor review",
-            "delivery_uncertain": "Delivery needs confirmation",
-        }
-
-        labels = {
-            "received": "Pending delivery",
-            "sending": "Sending",
-            "waiting_for_advisor": "Sent · Awaiting advisor response",
-            "delivery_uncertain": "Delivery outcome unknown",
-        }
-
-        with st.container(border=True):
-            st.markdown(
-                f"**{titles.get(status, 'Review request')}**"
-            )
-            st.caption(f"Status: {labels.get(status, status)}")
-
-            st.write(f"**Reviewer:** {advisor_name}")
-            st.write("**Question:**")
-            st.write(request["question"])
-
-            if request.get("reply_email"):
-                st.caption(
-                    f"Reply email: {request['reply_email']}"
-                )
-
-            with st.expander("Conversation context"):
-                for item in request.get("context", []):
-                    text = (
-                        clean_review_text(item["content"])
-                        if item["role"] == "assistant"
-                        else item["content"]
-                    )
-
-                    if text:
-                        st.write(
-                            f"{item['role'].title()}: {text}"
-                        )
-
-            if message.get("review_delivery_error"):
-                st.warning(message["review_delivery_error"])
-
-            if status == "delivery_uncertain":
-                st.warning(
-                    "Delivery needs to be checked by the project team. "
-                    "Automatic resending is disabled."
-                )
-
-            if status == "received":
-                if st.button(
-                    "Send request",
-                    key=f"{prefix}_send_saved",
-                    type="primary",
-                ):
-                    try:
-                        with st.spinner("Sending request..."):
-                            updated = call_saved_review_api(
-                                saved["request_id"],
-                                dispatch=True,
-                            )
-
-                        message["review_request"] = updated
-                        message["review_delivery_error"] = (
-                            "Your request was saved, but delivery "
-                            "could not be confirmed."
-                        )
-
-                    except (
-                        requests.exceptions.RequestException,
-                        ValueError,
-                    ):
-                        st.error(
-                            "Could not confirm delivery. "
-                            "Please try again later."
-                        )
-
-                    else:
-                        st.rerun()
-
+    if message.get("review_request"):
+        render_saved_review(message, prefix)
         return
     if not message.get("review_open"):
         chat = st.session_state["chats"][

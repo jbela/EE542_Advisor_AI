@@ -59,12 +59,33 @@ def render_advisor_picker(prefix, selected_id=None):
     return chosen
 
 def review_needed(message):
-    # The backend classifies each question; anything not routine goes to a person.
-    if message.get('category') in ('advisor_review', 'specialist_referral'):
+    if message.get("status") == "error":
+        return False
+
+    decision = message.get("decision_status")
+
+    # Ask for missing student information before recommending review.
+    if decision in ("student_context_required", "unknown"):
+        return False
+
+    if (
+        message.get("missing_citations", False)
+        or message.get("invalid_citations")
+    ):
         return True
-    return (message.get('decision_status') not in (None, 'evidence_available')
-            or message.get('missing_citations', False)
-            or bool(message.get('invalid_citations')) or not message.get('sources'))
+
+    category = message.get("category")
+    if category is not None:
+        return category in ("advisor_review", "specialist_referral")
+
+    # Fallback for responses without a category.
+    return decision in {
+        "advisor_verification_required",
+        "no_enrollment_guarantee",
+        "course_not_found",
+        "evidence_unavailable",
+        "future_availability_unconfirmed",
+    }
 
 def render_review_request(
     message, question, context, prefix,
@@ -96,23 +117,39 @@ def render_review_request(
             st.session_state["active_chat_id"]
         ]
 
-        if review_needed(message):
-            st.caption("This question may need an advisor's review.")
+        with st.container(gap=None):
+            if review_needed(message):
+                if message.get("category") == "specialist_referral":
+                    notice = (
+                        "This question may need review by the relevant USC office."
+                    )
+                else:
+                    notice = "This question may need an advisor's review."
 
-        if st.button(
-            "Request advisor review",
-            icon=":material/chat_bubble:",
-            key=f"{prefix}_open",
-            type="primary",
-        ):
-            if allow_advisor_change:
-                message["review_advisor_id"] = chat.get("advisor_id")
-            else:
-                message.pop("review_advisor_id", None)
+                st.html(
+                    f'<div role="note" style="'
+                    'color:#990000;'
+                    'font-size:0.9rem;'
+                    'font-weight:600;'
+                    'line-height:1.5;'
+                    'margin:0 0 8px;'
+                    f'">{notice}</div>'
+                )
 
-            message["show_advisor_picker"] = False
-            message["review_open"] = True
-            st.rerun()
+            if st.button(
+                "Request advisor review",
+                icon=":material/chat_bubble:",
+                key=f"{prefix}_open",
+                type="primary",
+            ):
+                if allow_advisor_change:
+                    message["review_advisor_id"] = chat.get("advisor_id")
+                else:
+                    message.pop("review_advisor_id", None)
+
+                message["show_advisor_picker"] = False
+                message["review_open"] = True
+                st.rerun()
 
         return
     with st.container(border=True):

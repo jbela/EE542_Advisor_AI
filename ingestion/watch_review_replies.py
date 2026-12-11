@@ -5,7 +5,7 @@ import io
 import time
 from contextlib import redirect_stdout
 from datetime import datetime
-
+from backend.review_notifications import send_pending_notifications
 from ingestion.import_review_replies import import_once
 
 
@@ -33,6 +33,7 @@ def main():
 
                 with redirect_stdout(buffer):
                     import_once()
+                    send_pending_notifications()
 
                 output = buffer.getvalue().strip()
 

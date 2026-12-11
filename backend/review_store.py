@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -64,6 +65,18 @@ class ReviewStore:
                     answer TEXT NOT NULL,
                     received_ms INTEGER NOT NULL,
                     saved_at TEXT NOT NULL
+                )
+            """)
+
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS review_notifications (
+                    reply_message_id TEXT PRIMARY KEY,
+                    request_id TEXT NOT NULL,
+                    recipient TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    metadata TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
                 )
             """)
 
@@ -405,6 +418,53 @@ class ReviewStore:
                 ),
             )
 
+            request_row = connection.execute(
+                """
+                SELECT payload FROM review_requests
+                WHERE request_id = ?
+                """,
+                (request_id,),
+            ).fetchone()
+
+            payload = json.loads(request_row["payload"])
+            recipient = payload.get("reply_email")
+
+            recipient = (
+                recipient.strip().lower()
+                if isinstance(recipient, str)
+                else ""
+            )
+
+            username, separator, domain = recipient.partition("@")
+
+            valid_email = (
+                separator == "@"
+                and domain == "usc.edu"
+                and re.fullmatch(r"[a-z0-9._+-]{1,64}", username)
+                and not username.startswith(".")
+                and not username.endswith(".")
+                and ".." not in username
+            )
+
+            if valid_email:
+                connection.execute(
+                    """
+                    INSERT OR IGNORE INTO review_notifications (
+                        reply_message_id, request_id, recipient,
+                        state, metadata, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        gmail_message_id,
+                        request_id,
+                        recipient,
+                        "pending",
+                        "{}",
+                        now,
+                        now,
+                    ),
+                )
+
             connection.execute(
                 """
                 UPDATE review_requests
@@ -427,3 +487,164 @@ class ReviewStore:
             ).fetchone()
 
             return row is not None
+
+    def pending_notifications(self):
+        """Return student notifications waiting to be sent."""
+        with self._database() as connection:
+            rows = connection.execute(
+                """
+                SELECT
+                    n.reply_message_id,
+                    n.request_id,
+                    n.recipient,
+                    r.answer,
+                    r.received_ms,
+                    q.payload
+                FROM review_notifications AS n
+                JOIN review_replies AS r
+                    ON r.gmail_message_id = n.reply_message_id
+                JOIN review_requests AS q
+                    ON q.request_id = n.request_id
+                WHERE n.state = 'pending'
+                ORDER BY r.received_ms, n.reply_message_id
+                LIMIT 50
+                """
+            ).fetchall()
+
+            notifications = []
+
+            for row in rows:
+                payload = json.loads(row["payload"])
+
+                notifications.append({
+                    "reply_message_id": row["reply_message_id"],
+                    "request_id": row["request_id"],
+                    "recipient": row["recipient"],
+                    "question": payload["question"],
+                    "advisor_id": payload["advisor_id"],
+                    "answer": row["answer"],
+                    "received_ms": row["received_ms"],
+                })
+
+            return notifications
+
+    def begin_notification(
+        self, reply_message_id, *, recipient, rfc_message_id
+    ):
+        """Reserve a student notification for one sending attempt."""
+        recipient = recipient.strip().lower()
+        now = datetime.now(timezone.utc).isoformat()
+
+        with self._database() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+
+            row = connection.execute(
+                """
+                SELECT recipient, state
+                FROM review_notifications
+                WHERE reply_message_id = ?
+                """,
+                (reply_message_id,),
+            ).fetchone()
+
+            if row is None:
+                raise ValueError("Notification not found.")
+
+            if row["recipient"] != recipient:
+                raise ValueError("The student email does not match.")
+
+            if row["state"] != "pending":
+                return False
+
+            metadata = json.dumps({
+                "recipient": recipient,
+                "rfc_message_id": rfc_message_id,
+            })
+
+            connection.execute(
+                """
+                UPDATE review_notifications
+                SET state = ?, metadata = ?, updated_at = ?
+                WHERE reply_message_id = ?
+                """,
+                ("sending", metadata, now, reply_message_id),
+            )
+
+            return True
+
+    def finish_notification(self, reply_message_id, result):
+        """Record a confirmed Gmail send result."""
+        if not result.get("gmail_message_id"):
+            raise ValueError("A Gmail message ID is required.")
+
+        now = datetime.now(timezone.utc).isoformat()
+
+        with self._database() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+
+            row = connection.execute(
+                """
+                SELECT state, metadata
+                FROM review_notifications
+                WHERE reply_message_id = ?
+                """,
+                (reply_message_id,),
+            ).fetchone()
+
+            if row is None or row["state"] != "sending":
+                raise ValueError("No active notification attempt.")
+
+            metadata = json.loads(row["metadata"])
+
+            if (
+                result.get("recipient") != metadata["recipient"]
+                or result.get("rfc_message_id") != metadata["rfc_message_id"]
+            ):
+                raise ValueError("Notification details do not match.")
+
+            metadata.update(result)
+
+            connection.execute(
+                """
+                UPDATE review_notifications
+                SET state = ?, metadata = ?, updated_at = ?
+                WHERE reply_message_id = ?
+                """,
+                (
+                    "sent",
+                    json.dumps(metadata),
+                    now,
+                    reply_message_id,
+                ),
+            )
+
+    def mark_notification_uncertain(self, reply_message_id):
+        """Block automatic retries when the send outcome is unknown."""
+        now = datetime.now(timezone.utc).isoformat()
+
+        with self._database() as connection:
+            connection.execute(
+                """
+                UPDATE review_notifications
+                SET state = ?, updated_at = ?
+                WHERE reply_message_id = ? AND state = ?
+                """,
+                (
+                    "uncertain",
+                    now,
+                    reply_message_id,
+                    "sending",
+                ),
+            )
+
+    def notification_state(self, reply_message_id):
+        with self._database() as connection:
+            row = connection.execute(
+                """
+                SELECT state FROM review_notifications
+                WHERE reply_message_id = ?
+                """,
+                (reply_message_id,),
+            ).fetchone()
+
+            return row["state"] if row is not None else None

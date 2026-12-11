@@ -15,9 +15,13 @@ The goal is to develop a digital academic advising assistant that provides accur
 ## Features
 
 - **Semantic course discovery:** Find relevant EE courses using natural-language questions about topics, skills, and technologies.
-- **Course information:** Retrieve course descriptions, prerequisites, and recommended preparation.
+- **Course information:** Answer title, units, description, restrictions, recommended preparation, prerequisites, schedule, and instructor questions from the course records, by rule rather than the LLM.
+- **Course operations:** Compare courses side by side, say which of two courses comes first, list the courses that require a course, and show how often a course has been offered by season.
+- **Catalog queries:** Filter a semester's courses by level, listed prerequisites, meeting days and times, and instructor ("Which 500-level courses have no prerequisites?", "Which courses meet on Fridays?").
 - **Historical course catalogs:** Explore collected EE course listings across multiple semesters.
-- **Prerequisite verification:** Preserve structured prerequisite relationships, including AND/OR requirements.
+- **Prerequisite and corequisite checks:** Evaluate verified AND/OR prerequisites and corequisites for every collected course against the courses a student reports completing or taking in the same term, and report registration restrictions.
+- **Question triage and referrals:** Classify each question as routine, advisor review, or specialist referral, and name the office to contact (ECE advising, OIS, OSAS, Registration Services, the instructor, and others).
+- **Rule checks as LLM tools:** Expose academic rule checks through Ollama function calling (opt-in).
 - **Academic policy retrieval:** Answer questions using collected USC policy documents.
 - **Syllabus retrieval:** Retrieve course-specific information from imported syllabi.
 - **Hybrid syllabus search:** Combine semantic similarity, keyword matching, and section-aware reranking.
@@ -51,6 +55,45 @@ The retrieval system uses two separate indexes.
 **Course discovery index:** Uses BGE embeddings to identify relevant courses from natural-language descriptions of academic interests.
 
 Exact course lookups and verified prerequisite relationships use structured course records rather than relying exclusively on semantic similarity.
+
+### Course Questions
+
+Course questions are parsed before routing (`rag/course_query.py`):
+
+- **Courses** are found by code ("EE 562", "ee562", or "562" when EE 562 is collected) and by title ("Applied Linear Algebra for Engineering"), in the order mentioned.
+- **Semesters** are found by name ("Spring 2027", "Sp27", "2027 spring"), term code, or relative to today ("this semester", "next fall"). A student's own "I'm taking EE 503 this semester" does not set the question's semester.
+- **Fields and operation:** which record fields are asked about, and whether the question is a lookup, a course comparison, a "which first" question, a "which courses require X" question, or an offering-frequency question.
+
+A named, collected course is answered from its own record rather than a semantic search. "Courses similar to EE 559" still searches.
+
+`backend/course_answers.py` builds the answer from the records without the LLM:
+
+| Question | Answer |
+|---|---|
+| Title, units, description, restrictions, recommended preparation | The record field, with the semester it comes from |
+| "What about EE 562?" | A course overview |
+| "Prerequisites for EE 562 and EE 503?" | Each course's prerequisites |
+| "Difference between EE 559 and EE 660?" | A comparison table |
+| "EE 559 or EE 541 first?" | The order set by prerequisites or recommended preparation, if any |
+| "What courses require EE 503?" | Courses in the semester listing it as a prerequisite or corequisite |
+| "How often is EE 562 offered?" | Collected offerings by season |
+
+Questions the records cannot answer ("Is EE 562 hard?") still reach the LLM, with the course record as context.
+
+### Catalog Queries
+
+Listing questions with filters go to the `catalog` route (`rag/catalog_query.py`, `backend/catalog_answers.py`), which checks every course record in the semester:
+
+| Filter | Example |
+|---|---|
+| Level | "500-level", "graduate", "undergraduate", "under 500" |
+| Prerequisites | "with no prerequisites" |
+| Days | "meet on Fridays", "no Friday lectures" |
+| Time | "morning", "evening", "after 5pm", "end before noon" |
+| Instructor | "Professor Mitra", "taught by Urbashi Mitra" |
+| Count | "How many 600-level courses are offered?" |
+
+The answer lists each match and its matching sections, and states the records' limits (sections with no instructor listed yet; "no prerequisites listed" doesn't rule out other requirements). A question that also names a topic ("graduate courses on signal processing") uses the semantic search and keeps only results that pass the filters.
 
 ### Syllabus Retrieval
 
@@ -105,12 +148,6 @@ The application can run locally without an AWS GPU. Performance depends on the a
 ```powershell
 git clone https://github.com/jbela/EE542_Advisor_AI.git
 cd EE542_Advisor_AI
-```
-
-To use the syllabus development branch before it is merged into `main`:
-
-```powershell
-git switch feature/syllabus-policy-rag
 ```
 
 ### 2. Install Python dependencies
@@ -245,6 +282,7 @@ with environment variables (defaults shown):
 | `OLLAMA_RETRY_NUM_PREDICT` | `280` | Maximum length of the citation-repair retry |
 | `OLLAMA_TIMEOUT` | `180` | LLM request timeout in seconds |
 | `TG_WARMUP` | `1` | Set to `0` to skip the startup warm-up |
+| `TG_LLM_TOOLS` | `0` | Set to `1` to let the LLM call academic rule checks as tools |
 
 To measure LLM latency on a machine (for example a GPU instance):
 
@@ -481,6 +519,55 @@ The new syllabus can then be retrieved through the general RAG system.
 
 Verified grading information becomes available when a valid reviewed grading profile exists for the corresponding course and semester.
 
+## Question Triage and Referrals
+
+Every `/ask` response includes:
+
+| Field | Meaning |
+|---|---|
+| `category` | `routine`, `advisor_review`, or `specialist_referral` |
+| `category_reason` | Why the question was classified that way |
+| `referrals` | Offices to contact: role, name, link, reason |
+| `answer_source` | `rule` (built from records), `llm`, or `excerpt_fallback` |
+| `tool_calls` | Rule checks the LLM called (only with `TG_LLM_TOOLS=1`) |
+
+- **Routine:** the public sources and rule checks can answer it.
+- **Advisor review:** a person must decide or plan (waivers, substitutions, transfer credit, petitions, D-Clearance, degree plans), or the sources could not answer it.
+- **Specialist referral:** another office owns the decision: OIS (visa, CPT/OPT, reduced load), OSAS (accommodations), financial aid, Student Health, Registration Services (holds, transcripts, withdrawals), or the course instructor (extensions, make-up exams, grade disputes).
+
+The category comes from the question's wording and the evidence decision, never from the LLM. Non-routine answers end with a short "who to contact" note. Office names and links are configured per institution in `config/institutions/usc.json` (`referral_offices`); only links already listed in `ingestion/sources.json` are used.
+
+## Academic Rule Tools
+
+`backend/academic_tools.py` exposes the rule checks as tools:
+
+| Tool | Checks |
+|---|---|
+| `check_prerequisites` | Reported courses against a course's listed prerequisites |
+| `check_corequisites` | Completed and same-term courses against listed corequisites |
+| `check_course_offered` | Whether a course is in a semester's collected schedule |
+| `ois_final_semester_rule` | The OIS final-semester reduced-load rule, quoted verbatim |
+| `classify_question` | Triage category and referral offices |
+
+The backend's fixed-rule paths already run these checks without the LLM. With `TG_LLM_TOOLS=1`, questions that reach the LLM are also offered the tools (Ollama function calling). Successful results become numbered sources, so the normal citation check covers them. It is off by default because small local models call tools unreliably; measure it with the end-to-end evaluation before enabling it.
+
+## Verified Requisites
+
+classes.usc.edu renders each course's requisites in the browser from the same API data this project collects, using its `courseRequisite` display logic:
+
+- groups are joined with **and**;
+- a group with several options means "k from (A or B)", or all of them when k equals the number of options;
+- an option with `ands` needs all of its courses.
+
+`ingestion/requisite_rules.py` converts the raw groups into evaluable rules with that logic and reproduces the site's text, so each rule can be checked against what students see. Any shape outside that logic stays unverified.
+
+```powershell
+py -m ingestion.verify_requirements          # every collected term
+py -m ingestion.verify_requirements 20271    # one term
+```
+
+This writes `data/verified_requirements/ee_{term}.json` (prerequisites and corequisites for every course; a listing with none is recorded as none listed). Hand-verified entries are kept, and the script stops if a converted rule disagrees with one. Course synchronization reruns it for any term whose records changed. `data/courses/` is not committed, so rerun it after collecting course data yourself.
+
 ## Example Questions
 
 USC Advisor AI supports questions such as:
@@ -491,10 +578,29 @@ USC Advisor AI supports questions such as:
 - What courses should I consider if I am interested in cloud computing?
 - Which courses teach computer networking?
 
+**Course facts**
+
+- How many units is EE 562?
+- What about 562?
+- Does EE 562 have any restrictions?
+- Who teaches EE 510 in Fall 2026?
+- What is the difference between EE 559 and EE 660?
+- Should I take EE 559 or EE 541 first?
+- How often is EE 562 offered?
+
+**Catalog queries**
+
+- Which 500-level EE courses have no prerequisites?
+- Which EE courses meet on Fridays in Spring 2027?
+- Which courses does Professor Mitra teach in Spring 2027?
+- Which graduate courses cover signal processing?
+
 **Prerequisites**
 
 - What are the prerequisites for EE 562?
-- Can I take a course if I have completed certain prerequisites?
+- I have completed EE 503 and EE 518. Can I take EE 512?
+- I'm taking EE 503 and EE 510 this semester. Can I take EE 559?
+- What courses require EE 503?
 - What preparation is recommended before taking a course?
 
 **Historical course information**
@@ -531,7 +637,7 @@ Run:
 py -m ingestion.run_sync
 ```
 
-The synchronization workflow checks academic data and rebuilds indexes when changes are detected.
+The synchronization workflow checks academic data and rebuilds indexes when changes are detected. It also regenerates the verified requisite rules for any term whose records changed (see [Verified Requisites](#verified-requisites)).
 
 The BGE discovery index can also be synchronized independently:
 
@@ -597,6 +703,42 @@ py -m rag.evaluate_semantic_courses
 
 Additional evaluation scripts compare embedding models and course-text formatting strategies.
 
+## End-to-End Evaluation
+
+`tests/full_scope_questions.json` holds 45 questions covering every question type: course facts, schedules, corequisites, personal prerequisite checks, availability, history, discovery, syllabi, grading comparisons, policy, OIS, waivers, specialist referrals, and unknown courses. Each question lists its expected category, decision, required and forbidden text, sources, and referral.
+
+Run it through the real pipeline (index and Ollama; nothing is mocked):
+
+```powershell
+py -m rag.evaluate_end_to_end
+py -m rag.evaluate_end_to_end --api http://127.0.0.1:8000/ask
+py -m rag.evaluate_end_to_end --only adv-01 ref-02
+```
+
+Results are written to `reports/end_to_end_evaluation.json`.
+
+## Course Question Evaluation
+
+```powershell
+py -m rag.evaluate_courses                     # labeled and golden parts
+py -m rag.evaluate_courses --part labeled      # 54 hand-written questions, with the LLM
+py -m rag.evaluate_courses --part golden       # generated from the records, LLM off
+py -m rag.evaluate_courses --only code-01 cat-02
+```
+
+- **Labeled** (`tests/course_questions.json`): 54 questions grouped as course codes, semesters, record fields, course titles, multiple courses, eligibility, catalog queries, discovery, offering history, and unknown courses. Each states the courses and semesters that should be parsed and the expected answer text. `reference_date` pins "this semester".
+- **Golden:** for every course in a semester (`--term`, default 20271), questions on title, units, description, prerequisites, schedule, instructor, and listing, plus eligibility: completing every listed course must satisfy the rule, and completing none must not. Expected values come from the records, and the answer must be built by rule.
+
+Results are written to `reports/course_evaluation.json`.
+
+## Fine-Tuning Dataset
+
+```powershell
+py -m rag.export_finetune_dataset --term 20271
+```
+
+This writes chat-format JSONL to `data/finetune/` (`sft_train.jsonl`, `sft_val.jsonl`, `stats.json`). Each example uses the exact prompt the backend sends the LLM, and its target answer comes from a fixed-rule path, so it is built from records and cites them in the `[n]` format. The end-to-end and held-out evaluation questions are excluded. No model is trained by this step; the data is ready for a LoRA fine-tune of Qwen 2.5 on a GPU machine.
+
 ## Retrieval Evaluation
 
 Development and holdout experiments compare MiniLM and BGE embeddings for semantic course discovery.
@@ -616,7 +758,9 @@ Evaluation results are stored in the `reports/` directory.
 
 - Course availability and enrollment eligibility must be verified against current official USC records.
 - Historical course listings do not guarantee future offerings.
-- Prerequisite information may require additional verification.
+- Verified requisites reflect the Schedule of Classes listing; departments may apply other requirements, D-Clearance, or program rules.
+- Many sections list no instructor until close to the semester, so instructor answers may be incomplete.
+- Only EE courses are collected; other departments' courses can only be answered from imported syllabi.
 - Syllabus coverage is currently limited to the imported proof-of-concept documents.
 - Verified grading comparisons require reviewed grading profiles for every requested course and semester.
 - Unavailable or unverified grading information is not treated as an established course policy.

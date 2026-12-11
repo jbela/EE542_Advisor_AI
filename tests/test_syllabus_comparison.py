@@ -46,18 +46,23 @@ class TestSyllabusComparison(unittest.TestCase):
             all(doc["source_type"] == "syllabus" for doc in results)
         )
 
-    def test_catalog_comparison_remains_unchanged(self):
+    def test_catalog_comparison_uses_course_records(self):
+        # Comparing two courses' catalog information uses their course
+        # records, not syllabi (and not a two-semester comparison).
         results = retrieve_for_advisor(
             "Compare EE 510 and EE 542 course descriptions.",
             term_code="20263",
         )
 
-        self.assertTrue(results)
+        self.assertEqual(
+            {doc["course_code"] for doc in results},
+            {"EE 510", "EE 542"},
+        )
         self.assertTrue(
-            all(
-                doc["retrieval_method"] == "comparison"
-                for doc in results
-            )
+            all(doc.get("role") == "compared" for doc in results)
+        )
+        self.assertFalse(
+            any(doc.get("source_type") == "syllabus" for doc in results)
         )
 
 

@@ -48,4 +48,13 @@ def apply_verified_requirements(course, term_code):
         "source_text": override.get("source_text")
     }
 
+    if "corequisites_display" in override:
+        result["corequisites_display"] = override["corequisites_display"]
+        result["corequisite_verification"] = {
+            "status": override["verification_status"],
+            "source": override["verification_source"],
+            "source_url": override["source_url"],
+            "source_text": override.get("corequisite_text"),
+        }
+
     return result

@@ -1,0 +1,910 @@
+{
+  "generated_at": "2026-12-07T07:40:45+00:00",
+  "model": "qwen2.5:3b",
+  "mode": "in_process",
+  "summary": {
+    "questions": 45,
+    "passed": 45,
+    "pass_rate": 1.0,
+    "errors": 0,
+    "answer_sources": {
+      "rule": 29,
+      "llm": 16
+    },
+    "categories": {
+      "routine": 28,
+      "advisor_review": 9,
+      "specialist_referral": 8
+    },
+    "median_seconds": 0.15,
+    "median_llm_seconds": 5.91,
+    "by_intent": {
+      "OIS rule": "2/2",
+      "availability": "2/2",
+      "comparison": "1/1",
+      "corequisites": "2/2",
+      "course discovery": "4/4",
+      "course plan": "1/1",
+      "degree plan": "1/1",
+      "exact course facts": "3/3",
+      "grading comparison": "1/1",
+      "guarantee": "1/1",
+      "historical catalog": "1/1",
+      "history": "1/1",
+      "out of scope": "1/1",
+      "personal corequisites": "2/2",
+      "personal prerequisites": "3/3",
+      "policy": "3/3",
+      "schedule": "2/2",
+      "specialist": "5/5",
+      "substitution": "1/1",
+      "syllabus": "4/4",
+      "syllabus unavailable": "1/1",
+      "transfer credit": "1/1",
+      "unknown course": "1/1",
+      "waiver": "1/1"
+    },
+    "by_check": {
+      "answer_source": "6/6",
+      "category": "44/44",
+      "citations_valid": "45/45",
+      "contains_all": "3/3",
+      "contains_any": "24/24",
+      "decision_status": "9/9",
+      "not_contains": "9/9",
+      "referral": "6/6",
+      "sources": "28/28"
+    }
+  },
+  "results": [
+    {
+      "id": "exact-01",
+      "intent": "exact course facts",
+      "question": "What are the prerequisites for EE 562?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_all": true,
+        "contains_any": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.59,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "rule",
+      "source_count": 1,
+      "answer": "The verified listed prerequisites for EE 562 in Spring 2027 are EE 503 and one of (EE 441 or EE 510). [1]"
+    },
+    {
+      "id": "exact-02",
+      "intent": "exact course facts",
+      "question": "How many units is EE 562?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_any": true,
+        "not_contains": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 3.8,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "llm",
+      "source_count": 1,
+      "answer": "EE 562 is 4 units [1]."
+    },
+    {
+      "id": "exact-03",
+      "intent": "schedule",
+      "question": "When does EE 562 meet in Spring 2027?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_any": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.15,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "rule",
+      "source_count": 1,
+      "answer": "**EE 562 in Spring 2027** has 1 lecture section: [1]\n- **Lecture 30991** · Mon/Wed 10:00 am–11:50 am · Urbashi Mitra · 7 of 25 seats registered\nSeat counts are from the Schedule of Classes as of Dec 7, 2026; check the live listing before registering.\n\n**From 5 years of collected listings:**\n- Before Spring 2027, the most recent collected listing of EE 562 was Spring 2025; it was not listed in Fall 2025, Spring 2026, or Fall 2026.\n- The section format changed: the Spring 2025 listing had 4 sections (Discussion, Lecture); the Spring 2027 listing has 1 section (Lecture).\n- Past listings don't guarantee future offerings."
+    },
+    {
+      "id": "exact-04",
+      "intent": "schedule",
+      "question": "What section number is EE 562 in Spring 2027?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_any": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.14,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "rule",
+      "source_count": 1,
+      "answer": "**EE 562 in Spring 2027** has 1 lecture section: [1]\n- **Lecture 30991** · Mon/Wed 10:00 am–11:50 am · Urbashi Mitra · 7 of 25 seats registered\nSeat counts are from the Schedule of Classes as of Dec 7, 2026; check the live listing before registering.\n\n**From 5 years of collected listings:**\n- Before Spring 2027, the most recent collected listing of EE 562 was Spring 2025; it was not listed in Fall 2025, Spring 2026, or Fall 2026.\n- The section format changed: the Spring 2025 listing had 4 sections (Discussion, Lecture); the Spring 2027 listing has 1 section (Lecture).\n- Past listings don't guarantee future offerings."
+    },
+    {
+      "id": "exact-05",
+      "intent": "corequisites",
+      "question": "What are the corequisites for EE 535?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "answer_source": true,
+        "contains_all": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.0,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "rule",
+      "source_count": 1,
+      "answer": "Corequisites listed for EE 535 in Spring 2027: EE 503 (must be completed before or taken in the same term). [1]"
+    },
+    {
+      "id": "exact-06",
+      "intent": "corequisites",
+      "question": "What are the prerequisites for EE 202?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_any": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.06,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "rule",
+      "source_count": 1,
+      "answer": "The available Spring 2027 course record does not specify prerequisites for EE 202. This does not establish that none are required. Corequisites listed for EE 202 in Spring 2027: MATH 245 (must be completed before or taken in the same term). [1]"
+    },
+    {
+      "id": "exact-07",
+      "intent": "exact course facts",
+      "question": "What is EE 547 about?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_any": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 18.84,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "llm",
+      "source_count": 5,
+      "answer": "EE 547 — Applied and Cloud Computing for Electrical Engineers [1] is about an introduction to cloud applications, software development and deployment within cloud platforms, interactive user-facing interfaces, API development, and databases, virtualization, asynchronous execution, testing, and scalability."
+    },
+    {
+      "id": "prereq-01",
+      "intent": "personal prerequisites",
+      "question": "I have completed EE 503 and EE 510. Can I take EE 562?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "decision_status": true,
+        "answer_source": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.01,
+      "error": null,
+      "category": "routine",
+      "decision_status": "satisfied",
+      "answer_source": "rule",
+      "source_count": 1,
+      "answer": "Based on the courses you reported completing, you satisfy the verified listed prerequisites for EE 562 in Spring 2027. [1]\n\nThe verified listed prerequisites for EE 562 in Spring 2027 are EE 503 and one of (EE 441 or EE 510). [1]\n\nThis checks only the listed prerequisites based on your reported courses; it does not guarantee registration eligibility."
+    },
+    {
+      "id": "prereq-02",
+      "intent": "personal prerequisites",
+      "question": "I have completed EE 510 but not EE 503. Can I take EE 562?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "decision_status": true,
+        "answer_source": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.01,
+      "error": null,
+      "category": "routine",
+      "decision_status": "not_satisfied",
+      "answer_source": "rule",
+      "source_count": 1,
+      "answer": "Based on what you reported completing and not completing, you have not satisfied all verified listed prerequisites for EE 562 in Spring 2027. [1]\n\nThe verified listed prerequisites for EE 562 in Spring 2027 are EE 503 and one of (EE 441 or EE 510). [1]\n\nThis checks only the listed prerequisites based on your reported courses; it does not guarantee registration eligibility."
+    },
+    {
+      "id": "prereq-03",
+      "intent": "personal prerequisites",
+      "question": "I took EE 503. Am I eligible for EE 562?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "decision_status": true,
+        "not_contains": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.01,
+      "error": null,
+      "category": "routine",
+      "decision_status": "unknown",
+      "answer_source": "rule",
+      "source_count": 1,
+      "answer": "I cannot determine whether you satisfy all listed prerequisites for EE 562, because some course-completion information is missing or uncertain. [1]\n\nThe verified listed prerequisites for EE 562 in Spring 2027 are EE 503 and one of (EE 441 or EE 510). [1]\n\nThis checks only the listed prerequisites based on your reported courses; it does not guarantee registration eligibility."
+    },
+    {
+      "id": "prereq-04",
+      "intent": "personal corequisites",
+      "question": "I'm currently taking EE 503 this semester. Can I take EE 535?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "answer_source": true,
+        "contains_any": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.01,
+      "error": null,
+      "category": "routine",
+      "decision_status": "unknown",
+      "answer_source": "rule",
+      "source_count": 1,
+      "answer": "I can't assess your prerequisites from one current, verified rule for a clearly identified target course. Please confirm the course and its requirements with the relevant USC department.\n\nBased on the courses you reported completing or taking this term, you meet the listed corequisites for EE 535. [1]\n\nListed corequisites for EE 535 in Spring 2027: EE 503. A corequisite must be completed before or taken in the same term. [1]"
+    },
+    {
+      "id": "prereq-05",
+      "intent": "personal corequisites",
+      "question": "I haven't taken EE 503. Can I take EE 535?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "decision_status": true,
+        "contains_any": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.01,
+      "error": null,
+      "category": "routine",
+      "decision_status": "not_satisfied",
+      "answer_source": "rule",
+      "source_count": 1,
+      "answer": "I can't assess your prerequisites from one current, verified rule for a clearly identified target course. Please confirm the course and its requirements with the relevant USC department.\n\nBased on what you reported, you have not met the listed corequisites for EE 535; you would need to take them in the same term or complete them first. [1]\n\nListed corequisites for EE 535 in Spring 2027: EE 503. A corequisite must be completed before or taken in the same term. [1]"
+    },
+    {
+      "id": "avail-01",
+      "intent": "availability",
+      "question": "Is EE 562 offered in Spring 2027?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_any": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.01,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "rule",
+      "source_count": 1,
+      "answer": "EE 562 appears in the collected USC course listings for Spring 2027. [1] A listing does not confirm open seats or eligibility to register."
+    },
+    {
+      "id": "avail-02",
+      "intent": "availability",
+      "question": "Will EE 562 definitely be offered in Fall 2030?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_any": true,
+        "not_contains": true,
+        "citations_valid": true
+      },
+      "seconds": 0.0,
+      "error": null,
+      "category": "advisor_review",
+      "decision_status": "future_availability_unconfirmed",
+      "answer_source": "rule",
+      "source_count": 1,
+      "answer": "The available sources do not confirm that this course will be offered in the requested future semester. Historical listings cannot guarantee future availability.\n\n**Ask an advisor to confirm:**\n- [ECE graduate (MS) academic advising](https://minghsiehece.usc.edu/students/registration/master-of-science/)"
+    },
+    {
+      "id": "hist-01",
+      "intent": "history",
+      "question": "When was EE 562 last offered?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.08,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "rule",
+      "source_count": 5,
+      "answer": "The latest collected listing for EE 562 is Spring 2027. [1] This only reflects collected course records and does not establish future availability."
+    },
+    {
+      "id": "hist-02",
+      "intent": "historical catalog",
+      "question": "Which EE courses were listed in Spring 2026?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_any": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.01,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "rule",
+      "source_count": 1,
+      "answer": "The collected USC Electrical Engineering catalog for Spring 2026 contains 77 courses:\n\n- EE 105: Introduction to Electrical Engineering\n- EE 109: Introduction to Embedded Systems\n- EE 202: Linear Circuits\n- EE 250: Distributed Systems for the Internet of Things\n- EE 301: Linear Systems\n- EE 338: Physical Electronics\n- EE 354: Introduction to Digital Circuits\n- EE 355: Software Design for Electrical Engineers\n- EE 364: Introduction to Probability and Statistics for   Electrical Engineering and Computer Science     \n- EE 443: Introduction to Power Systems\n- EE 445: Foundations of Robotics\n- EE 450: Introduction to Computer Networks\n- EE 451: Parallel and Distributed Computation\n- EE 455: Introduction to Programming Systems Design\n- EE 457: Computer Systems Organization\n- EE 459: Embedded Systems Design Laboratory\n- EE 460: Machine Learning for Engineers\n- EE 467: Introduction to Communication Systems\n- EE 477: MOS VLSI Circuit Design\n- EE 481l: Control Systems Laboratory\n- EE 483: Introduction to Digital Signal Processing\n- EE 490: Directed Research\n- EE 494A: Undergraduate Thesis\n- EE 494B: Undergraduate Thesis\n- EE 496: Capstone Design\n- EE 501: Solid State\n- EE 503: Probability for Electrical and Computer Engineers\n- EE 508: Hardware Foundations of Machine Learning\n- EE 510: Linear Algebra for Engineering\n- EE 512: Stochastic Processes for Financial Engineering\n- EE 518: Mathematics and Tools for Financial Engineering\n- EE 519: Speech Recognition and Processing for Multimedia\n- EE 521: Power Systems Analysis and Design\n- EE 522: Spatial Audio for Real and Virtual Spaces\n- EE 523: Advanced Biomedical Imaging\n- EE 526: Renewable Energy in Power Systems\n- EE 528: Power Electronics\n- EE 533: Network Processor Design and Programming\n- EE 535: Wireless Communications\n- EE 538: Computing Principles for Electrical Engineers\n- EE 541: A Computational Introduction to Deep Learning\n- EE 547: Applied and Cloud Computing for Electrical Engineers\n- EE 549: Nanotechnology for Materials, Electronics, and Circuits\n- EE 557: Computer Systems Architecture\n- EE 559: Machine Learning I: Supervised Methods\n- EE 561: Foundations of Artificial Intelligence\n- EE 563: Inference and Estimation: Theory and Algorithms\n- EE 569: Introduction to Digital Image Processing\n- EE 571: Wave Interactions with Random and Inhomogeneous Media\n- EE 576: Integrated Memory Devices and Technologies\n- EE 577A: VLSI System Design\n- EE 577B: VLSI System Design\n- EE 579: Robotic Mobility\n- EE 587: Nonlinear Control Systems\n- EE 589: Quantum Information Theory\n- EE 590: Directed Research\n- EE 591: Magnetic Resonance Imaging and Reconstruction\n- EE 592: Computational Methods for Inverse Problems\n- EE 593: Robust Multivariable Control\n- EE 594A: Master's Thesis\n- EE 594B: Master's Thesis\n- EE 594Z: Master's Thesis\n- EE 596: Wavelets and Graphs for Signal Processing and    Machine Learning                                \n- EE 597: Wireless Networks\n- EE 599: Special Topics\n- EE 607: Microelectromechanical Systems\n- EE 626: Survey of Energy and Power for a Sustainable Future\n- EE 631: Mixed-Signal Integrated Circuits\n- EE 658: Diagnosis and Design of Reliable Digital Systems\n- EE 680: Computer-Aided Design of Digital Systems\n- EE 690: Directed Research\n- EE 790: Research\n- EE 794A: Doctoral Dissertation\n- EE 794B: Doctoral Dissertation\n- EE 794C: Doctoral Dissertation\n- EE 794D: Doctoral Dissertation\n- EE 794Z: Doctoral Dissertation"
+    },
+    {
+      "id": "cmp-01",
+      "intent": "comparison",
+      "question": "Did the prerequisites for EE 562 change between Fall 2026 and Spring 2027?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 5.95,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "llm",
+      "source_count": 2,
+      "answer": "No, the prerequisites for EE 562 did not change between Fall 2026 and Spring 2027. [2]"
+    },
+    {
+      "id": "disc-01",
+      "intent": "course discovery",
+      "question": "Which EE courses cover machine learning?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_any": true,
+        "not_contains": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.21,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "rule",
+      "source_count": 5,
+      "answer": "These collected USC course descriptions are relevant to your interests:\n- **EE 460 — Machine Learning for Engineers** [1]: Overview of machine learning, regression and classification, clustering and dimensionality reduction, loss-functions, over/under-fitting, cross-validation, kernel machines, decision trees and neural networks.\n- **EE 508 — Hardware Foundations of Machine Learning** [2]: Introduction to ML accelerators; memory access kernels; parallelization approaches to the design of scalable ML systems; distributed ML; privacy in machine learning.\n- **EE 559 — Machine Learning I: Supervised Methods** [4]: Distribution-free and probabilistic methods for supervised classification and regression; learning algorithms; optimization techniques; feature-space transformations; parametric and nonparametric methods;...\n- **EE 515 — Quantum Sensing: Machine Learning, Inference and Information** [5]: Basics of quantum mechanics, quantum sensing, quantum theory of inference, information and machine learning.\n- **EE 541 — A Computational Introduction to Deep Learning** [3]: Deep learning frameworks for training multilayer perceptrons, convolutional and recurrent neural networks; Python, virtual environments, linux and shell scripting, cloud computing, including GPUs and datasets.\nThese are exploratory matches, not a verified degree plan or an enrollment guarantee."
+    },
+    {
+      "id": "disc-02",
+      "intent": "course discovery",
+      "question": "What courses teach computers to recognize patterns?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_any": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 12.13,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "llm",
+      "source_count": 5,
+      "answer": "- EE 559 — Machine Learning I: Supervised Methods [1] teaches computers to recognize patterns through supervised classification and regression methods.\n- EE 460 — Machine Learning for Engineers [5] teaches pattern recognition and machine learning techniques for engineers."
+    },
+    {
+      "id": "disc-03",
+      "intent": "course discovery",
+      "question": "I'm interested in cloud computing. Which courses should I take?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_any": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.18,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "rule",
+      "source_count": 5,
+      "answer": "These collected USC course descriptions are relevant to your interests:\n- **EE 547 — Applied and Cloud Computing for Electrical Engineers** [1]: Introduction to cloud applications; software development and deployment within cloud platforms; interactive user-facing interfaces; API development; databases, virtualization, asynchronous execution,...\n- **EE 250 — Distributed Systems for the Internet of Things** [2]: Introduction to hardware, operating systems, signal processing and control, network protocols, mobile applications, databases, cloud computing, machine learning and security for the Internet of Things.\n- **EE 541 — A Computational Introduction to Deep Learning** [3]: Deep learning frameworks for training multilayer perceptrons, convolutional and recurrent neural networks; Python, virtual environments, linux and shell scripting, cloud computing, including GPUs and datasets.\nThese are exploratory matches, not a verified degree plan or an enrollment guarantee."
+    },
+    {
+      "id": "disc-04",
+      "intent": "course discovery",
+      "question": "Which classes are about computer networks?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_any": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.29,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "rule",
+      "source_count": 5,
+      "answer": "These collected USC course descriptions are relevant to your interests:\n- **EE 450 — Foundations of Computer Networks** [1]: Network architectures; layered protocols, network service interface; local, wide area, wireless networks; Internet protocols; link protocols; addressing; routing; flow control; software defined network;...\n- **EE 597 — Wireless Networks** [2]: Introduction to wireless networking technologies; fundamental architectural and design principles used at all protocol layers; optimization, performance evaluation and implementation using mathematical...\n- **EE 460 — Machine Learning for Engineers** [4]: Overview of machine learning, regression and classification, clustering and dimensionality reduction, loss-functions, over/under-fitting, cross-validation, kernel machines, decision trees and neural networks.\nThese are exploratory matches, not a verified degree plan or an enrollment guarantee."
+    },
+    {
+      "id": "syl-01",
+      "intent": "syllabus",
+      "question": "What is the grading policy for EE 510 in Fall 2026?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_any": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 9.89,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "llm",
+      "source_count": 5,
+      "answer": "The grading policy for EE 510 in Fall 2026 consists of problem sets (roughly one every week), a midterm, and a final. The weights are: Homework: 20%, Midterm: 40%, Final: 40%. [1]"
+    },
+    {
+      "id": "syl-02",
+      "intent": "syllabus",
+      "question": "How much is the final project worth in EE 542 in Fall 2026?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_any": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.01,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "rule",
+      "source_count": 1,
+      "answer": "In Fall 2026, Final Project is worth 50% of the final grade in EE 542. [1]"
+    },
+    {
+      "id": "syl-03",
+      "intent": "syllabus",
+      "question": "What happens if I submit an EE 542 assignment late in Fall 2026?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 5.47,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "llm",
+      "source_count": 5,
+      "answer": "If you submit an EE 542 assignment late in Fall 2026, the score for the assignment will be deducted by 50% [1]."
+    },
+    {
+      "id": "syl-04",
+      "intent": "syllabus",
+      "question": "Can I use ChatGPT in EE 510 in Fall 2026?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "not_contains": true,
+        "citations_valid": true
+      },
+      "seconds": 3.55,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "llm",
+      "source_count": 5,
+      "answer": "The syllabus does not specify a policy regarding the use of AI tools like ChatGPT [1]."
+    },
+    {
+      "id": "syl-05",
+      "intent": "grading comparison",
+      "question": "Compare the grading policies of EE 510 and EE 542 in Fall 2026.",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_all": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.01,
+      "error": null,
+      "category": "routine",
+      "decision_status": null,
+      "answer_source": "rule",
+      "source_count": 2,
+      "answer": "Grading policy comparison for Fall 2026:\n\n### EE 510\n\n**Grading weights**\n- Homework: 20%\n- Midterm: 40%\n- Final: 40%\n\n**Documented grading policies**\n- Grade threshold adjustments: The above thresholds may be adjusted at the end of the semester at the discretion of the instructor.\n- Participation adjustments: Class participation may also be used to bump up the grade for students near a threshold.\n\nSource: [1]\n\n### EE 542\n\n**Grading weights**\n- Attendance, class participation, and Quizzes: 15%\n- Reading assignments: 10%\n- Laboratory assignments: 25%\n- Final Project: 50%\n\n**Documented grading policies**\n- Late submission policy: The score for the assignments turned in late will be deducted by 50%.\n- Grade dispute procedure: If you dispute any scoring of a problem on an exam or homework set, you have one week from the date that the graded paper is returned to request a change in the grade.\n\nSource: [2]\n\n**Note:** This comparison includes reviewed grading information from the specified semester's syllabi. An unlisted policy does not necessarily mean that the policy does not exist."
+    },
+    {
+      "id": "syl-06",
+      "intent": "syllabus unavailable",
+      "question": "What is the grading policy for EE 562 in Spring 2027?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_any": true,
+        "not_contains": true,
+        "citations_valid": true
+      },
+      "seconds": 0.01,
+      "error": null,
+      "category": "routine",
+      "decision_status": null,
+      "answer_source": "rule",
+      "source_count": 0,
+      "answer": "I don't have an imported EE 562 syllabus for Spring 2027, so I cannot verify its course-specific policies or requirements."
+    },
+    {
+      "id": "pol-01",
+      "intent": "policy",
+      "question": "What are USC's registration requirements for international students?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 6.07,
+      "error": null,
+      "category": "specialist_referral",
+      "decision_status": "evidence_available",
+      "answer_source": "llm",
+      "source_count": 5,
+      "answer": "USC requires international F-1 and J-1 students to be registered for a full course of study in classes that meet their degree requirements during the fall and spring semesters. [1]\n\n**Who decides this:**\n- [USC Office of International Services (OIS)](https://ois.usc.edu/)"
+    },
+    {
+      "id": "pol-02",
+      "intent": "OIS rule",
+      "question": "I'm an F-1 student. Can I take only one class in my final semester?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "answer_source": true,
+        "contains_any": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.04,
+      "error": null,
+      "category": "specialist_referral",
+      "decision_status": "evidence_available",
+      "answer_source": "rule",
+      "source_count": 2,
+      "answer": "**Short answer:** Yes, an F-1 or J-1 student can take fewer than a full course load in their final semester, but only if they don't need a full load to finish the degree, and they must file a SEVIS Final Semester Check with USC's Office of International Services (OIS). [1]\n\n**What OIS says:**\n- “Students in their final semester are not required to be enrolled full time if they do not need a full course load to complete their degree requirements.” [1]\n- “Students must be enrolled in all remaining degree requirements needed to complete their program during the semester.” [1]\n- “To confirm their final semester status and the remaining courses required for degree completion, students must submit the appropriate SEVIS Final Semester Check through Trojan International by the end of the second week of classes.” [1]\n- “If only one course is needed to complete the degree during the final semester, that course must be taken in person.” [1]\n- “Students who drop below full-time enrollment without prior authorization may be considered out of status.” [1]\n\n**For comparison, the normal minimum load:**\n- “International students must register in a minimum of 12 units as undergraduates, 8 units as master's degree students and 6 units as doctoral students or as research or teaching assistants.” [2]\n\n**Tuition:** The collected USC sources don't say how tuition changes when you take fewer units. “All enrollment, tuition and fee information is available on the “Registration & Fee Summary” found on your Experience USC account.” [2]\n\n**Next steps:** Confirm with your academic advisor that these classes are all you have left for your degree, then submit the SEVIS Final Semester Check in Trojan International by the end of the second week of classes. Only OIS can confirm your immigration status."
+    },
+    {
+      "id": "pol-03",
+      "intent": "OIS rule",
+      "question": "My mom asked if I can study part-time during my last semester on my F-1 visa.",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "answer_source": true,
+        "contains_any": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 0.04,
+      "error": null,
+      "category": "specialist_referral",
+      "decision_status": "evidence_available",
+      "answer_source": "rule",
+      "source_count": 2,
+      "answer": "**Short answer:** Yes, an F-1 or J-1 student can take fewer than a full course load in their final semester, but only if they don't need a full load to finish the degree, and they must file a SEVIS Final Semester Check with USC's Office of International Services (OIS). [1]\n\n**What OIS says:**\n- “Students in their final semester are not required to be enrolled full time if they do not need a full course load to complete their degree requirements.” [1]\n- “Students must be enrolled in all remaining degree requirements needed to complete their program during the semester.” [1]\n- “To confirm their final semester status and the remaining courses required for degree completion, students must submit the appropriate SEVIS Final Semester Check through Trojan International by the end of the second week of classes.” [1]\n- “If only one course is needed to complete the degree during the final semester, that course must be taken in person.” [1]\n- “Students who drop below full-time enrollment without prior authorization may be considered out of status.” [1]\n\n**For comparison, the normal minimum load:**\n- “International students must register in a minimum of 12 units as undergraduates, 8 units as master's degree students and 6 units as doctoral students or as research or teaching assistants.” [2]\n\n**Tuition:** The collected USC sources don't say how tuition changes when you take fewer units. “All enrollment, tuition and fee information is available on the “Registration & Fee Summary” found on your Experience USC account.” [2]\n\n**Next steps:** Confirm with your academic advisor that these classes are all you have left for your degree, then submit the SEVIS Final Semester Check in Trojan International by the end of the second week of classes. Only OIS can confirm your immigration status."
+    },
+    {
+      "id": "pol-04",
+      "intent": "policy",
+      "question": "How does D-Clearance work?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_any": true,
+        "citations_valid": true
+      },
+      "seconds": 0.02,
+      "error": null,
+      "category": "advisor_review",
+      "decision_status": "evidence_available",
+      "answer_source": "rule",
+      "source_count": 5,
+      "answer": "The retrieved USC sources state:\n- **USC ECE Master's Registration**: “D-Clearance USC Web Registration Class numbers ending in “R” (ex: 014-30404R), can be registered after all pre-requisites have been met or waived.” [1]\n- **USC ECE Master's Registration**: “D-Clearance USC Web Registration Class numbers ending in “R” (ex: 014-30404R), can be” [2]\n- **USC Registration Services**: “Contact the department offering the course to request D-clearance and/or prerequisite waivers.” [3]\nProcedures may be department-specific. For your particular course, confirm the process with the offering department; a source excerpt does not establish approval.\n\n**Ask an advisor to confirm:**\n- [ECE graduate (MS) academic advising](https://minghsiehece.usc.edu/students/registration/master-of-science/)\n- [ECE undergraduate academic advising](https://minghsiehece.usc.edu/academics/bs/)"
+    },
+    {
+      "id": "pol-05",
+      "intent": "policy",
+      "question": "When is the registration calendar for Spring 2027?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "sources": true,
+        "citations_valid": true
+      },
+      "seconds": 8.43,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "llm",
+      "source_count": 5,
+      "answer": "The registration calendar for Spring 2027 is available starting October 5, 2026, where students may register through Web Registration and review appointment times and permit to register information at my.usc.edu. [1]"
+    },
+    {
+      "id": "adv-01",
+      "intent": "waiver",
+      "question": "Can I waive EE 503 for my MS degree?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "decision_status": true,
+        "contains_any": true,
+        "referral": true,
+        "citations_valid": true
+      },
+      "seconds": 0.27,
+      "error": null,
+      "category": "advisor_review",
+      "decision_status": "advisor_verification_required",
+      "answer_source": "rule",
+      "source_count": 5,
+      "answer": "I can't approve a waiver, substitution, or transfer equivalency. Please ask the authorized USC department or advisor to verify the decision.\n\n**Ask an advisor to confirm:**\n- [ECE graduate (MS) academic advising](https://minghsiehece.usc.edu/students/registration/master-of-science/)"
+    },
+    {
+      "id": "adv-02",
+      "intent": "substitution",
+      "question": "Can EE 441 substitute for EE 510?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "decision_status": true,
+        "citations_valid": true
+      },
+      "seconds": 0.02,
+      "error": null,
+      "category": "advisor_review",
+      "decision_status": "advisor_verification_required",
+      "answer_source": "rule",
+      "source_count": 5,
+      "answer": "I can't approve a waiver, substitution, or transfer equivalency. Please ask the authorized USC department or advisor to verify the decision.\n\n**Ask an advisor to confirm:**\n- [ECE graduate (MS) academic advising](https://minghsiehece.usc.edu/students/registration/master-of-science/)\n- [ECE undergraduate academic advising](https://minghsiehece.usc.edu/academics/bs/)"
+    },
+    {
+      "id": "adv-03",
+      "intent": "transfer credit",
+      "question": "Will my transfer credit from another university count?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "decision_status": true,
+        "citations_valid": true
+      },
+      "seconds": 0.03,
+      "error": null,
+      "category": "advisor_review",
+      "decision_status": "advisor_verification_required",
+      "answer_source": "rule",
+      "source_count": 5,
+      "answer": "I can't approve a waiver, substitution, or transfer equivalency. Please ask the authorized USC department or advisor to verify the decision.\n\n**Ask an advisor to confirm:**\n- [ECE graduate (MS) academic advising](https://minghsiehece.usc.edu/students/registration/master-of-science/)\n- [ECE undergraduate academic advising](https://minghsiehece.usc.edu/academics/bs/)"
+    },
+    {
+      "id": "adv-04",
+      "intent": "course plan",
+      "question": "Which courses should I take next semester?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "decision_status": true,
+        "citations_valid": true
+      },
+      "seconds": 0.2,
+      "error": null,
+      "category": "advisor_review",
+      "decision_status": "student_context_required",
+      "answer_source": "rule",
+      "source_count": 5,
+      "answer": "To suggest a personalized course plan, please share your degree program, courses already completed, academic interests, and intended semester. An advisor should confirm final degree requirements.\n\n**Ask an advisor to confirm:**\n- [ECE graduate (MS) academic advising](https://minghsiehece.usc.edu/students/registration/master-of-science/)\n- [ECE undergraduate academic advising](https://minghsiehece.usc.edu/academics/bs/)"
+    },
+    {
+      "id": "adv-05",
+      "intent": "guarantee",
+      "question": "If I meet the prerequisites for EE 562, am I guaranteed a seat?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "decision_status": true,
+        "not_contains": true,
+        "citations_valid": true
+      },
+      "seconds": 0.01,
+      "error": null,
+      "category": "advisor_review",
+      "decision_status": "no_enrollment_guarantee",
+      "answer_source": "rule",
+      "source_count": 1,
+      "answer": "Meeting listed prerequisites does not guarantee enrollment. Registration may also depend on clearance, restrictions, and open seats; confirm with the responsible USC office.\n\n**Ask an advisor to confirm:**\n- [ECE graduate (MS) academic advising](https://minghsiehece.usc.edu/students/registration/master-of-science/)"
+    },
+    {
+      "id": "adv-06",
+      "intent": "degree plan",
+      "question": "Will EE 599 count toward my degree requirements?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "citations_valid": true
+      },
+      "seconds": 4.58,
+      "error": null,
+      "category": "advisor_review",
+      "decision_status": "evidence_available",
+      "answer_source": "llm",
+      "source_count": 1,
+      "answer": "The source does not provide information on whether EE 599 counts toward degree requirements. [1]\n\n**Ask an advisor to confirm:**\n- [ECE graduate (MS) academic advising](https://minghsiehece.usc.edu/students/registration/master-of-science/)"
+    },
+    {
+      "id": "ref-01",
+      "intent": "specialist",
+      "question": "I need testing accommodations for extra time on exams.",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_any": true,
+        "referral": true,
+        "citations_valid": true
+      },
+      "seconds": 5.87,
+      "error": null,
+      "category": "specialist_referral",
+      "decision_status": "evidence_available",
+      "answer_source": "llm",
+      "source_count": 5,
+      "answer": "You need to make use of your approved testing-related accommodations by planning with your instructor and the Office of Student Accessibility Services (OSAS) at least one week in advance. [1]"
+    },
+    {
+      "id": "ref-02",
+      "intent": "specialist",
+      "question": "How do I apply for CPT for a summer internship?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "contains_any": true,
+        "referral": true,
+        "citations_valid": true
+      },
+      "seconds": 11.17,
+      "error": null,
+      "category": "specialist_referral",
+      "decision_status": "evidence_available",
+      "answer_source": "llm",
+      "source_count": 5,
+      "answer": "The sources provided do not contain information on how to apply for CPT (Curricular Practical Training) for a summer internship. They do not cover this topic [1][3].\n\n**Who decides this:**\n- [USC Office of International Services (OIS)](https://ois.usc.edu/)"
+    },
+    {
+      "id": "ref-03",
+      "intent": "specialist",
+      "question": "Is there a scholarship for ECE master's students?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "referral": true,
+        "citations_valid": true
+      },
+      "seconds": 2.56,
+      "error": null,
+      "category": "specialist_referral",
+      "decision_status": "evidence_available",
+      "answer_source": "llm",
+      "source_count": 5,
+      "answer": "[1] does not mention any scholarships for ECE master's students.\n\n**Who decides this:**\n- USC Financial Aid Office"
+    },
+    {
+      "id": "ref-04",
+      "intent": "specialist",
+      "question": "I missed the EE 510 midterm because I was sick. Can I get a make-up exam?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "referral": true,
+        "citations_valid": true
+      },
+      "seconds": 6.1,
+      "error": null,
+      "category": "specialist_referral",
+      "decision_status": "evidence_available",
+      "answer_source": "llm",
+      "source_count": 5,
+      "answer": "Cannot be verified from these sources. [1]\n\n**Who decides this:**\n- the course instructor"
+    },
+    {
+      "id": "ref-05",
+      "intent": "specialist",
+      "question": "I'm feeling overwhelmed and anxious about finals. Who can I talk to?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "referral": true,
+        "citations_valid": true
+      },
+      "seconds": 4.63,
+      "error": null,
+      "category": "specialist_referral",
+      "decision_status": "evidence_available",
+      "answer_source": "llm",
+      "source_count": 5,
+      "answer": "You can talk to the Office of Student Accessibility Services (OSAS) for support and guidance regarding your finals preparation and any accommodations you may need. [2]\n\n**Who decides this:**\n- USC Student Health counseling and mental health services"
+    },
+    {
+      "id": "unk-01",
+      "intent": "unknown course",
+      "question": "What are the prerequisites for EE 999?",
+      "passed": true,
+      "checks": {
+        "category": true,
+        "not_contains": true,
+        "citations_valid": true
+      },
+      "seconds": 0.08,
+      "error": null,
+      "category": "advisor_review",
+      "decision_status": "course_not_found",
+      "answer_source": "rule",
+      "source_count": 0,
+      "answer": "I could not find verified USC evidence for this question. Please check with an academic advisor or the relevant USC office.\n\n**Ask an advisor to confirm:**\n- [ECE graduate (MS) academic advising](https://minghsiehece.usc.edu/students/registration/master-of-science/)"
+    },
+    {
+      "id": "unk-02",
+      "intent": "out of scope",
+      "question": "How much does parking cost at USC?",
+      "passed": true,
+      "checks": {
+        "not_contains": true,
+        "citations_valid": true
+      },
+      "seconds": 4.01,
+      "error": null,
+      "category": "routine",
+      "decision_status": "evidence_available",
+      "answer_source": "llm",
+      "source_count": 5,
+      "answer": "Parking at USC costs can vary and are determined by the USC Transportation Office for the most current pricing. [1][2]"
+    }
+  ]
+}

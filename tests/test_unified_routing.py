@@ -21,7 +21,9 @@ class TestUnifiedRouting(unittest.TestCase):
             "What are the requirements for EE 542?": "exact",
             "Is EE 542 offered in Spring 2027?": "availability",
             "Which courses cover machine learning?": "course",
-            "What does EE 542 cover in detail?": "course",
+            # A named course is answered from its own record, not discovery.
+            "What does EE 542 cover in detail?": "exact",
+            "Which courses are similar to EE 542?": "course",
             "How does USC D-Clearance work?": "policy",
             "Can international students take a reduced course load?": "policy",
         }

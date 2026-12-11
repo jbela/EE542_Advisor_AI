@@ -1,5 +1,6 @@
 """Student question API backed by USC retrieval and local Ollama inference."""
 import asyncio
+import json
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -12,14 +13,22 @@ from backend.advisor_email_service import get_demo_advising_response
 
 from backend.rag_service import get_context, format_term
 from backend.prerequisite_service import assess_prerequisite_scenario
-from backend.student_question import is_personal_prerequisite, target_course
+from backend.student_question import (
+    is_personal_prerequisite, target_course, without_status_claims,
+)
 from backend.answer_quality import (
-    answer_exact_prerequisites, check_citations, requires_source_citations,
+    answer_exact_corequisites, answer_exact_prerequisites, check_citations,
+    requires_source_citations,
     citation_coverage, course_citation_issues, cite_exact_course_listings,
     normalize_citation_groups,
 )
 from backend.prompts import RETRY as RETRY_PROMPT, system_prompt
+from backend.academic_tools import TOOL_SPECS, run_tool, tool_source
+from backend.advisor_personas import frame_answer
+from backend.question_triage import classify_question, referral_text
 from backend.policy_answers import final_semester_answer
+from backend.course_answers import answer_course_question
+from backend.catalog_answers import answer_catalog_query
 from backend.course_schedule import headline, schedule_answer
 from backend.quality_improvements import (
     course_discovery_answer, catalog_availability_answer,
@@ -28,6 +37,8 @@ from backend.quality_improvements import (
 from rag.evidence_sufficiency import classify_evidence
 from rag.advisor_retrieval import choose_retrieval_method, extract_semester
 from rag.course_lookup import extract_course_codes
+from rag.course_query import is_home_department
+from rag.syllabus_lookup import find_syllabus_term
 from rag.syllabus_grading_comparison import compare_grading_profiles
 
 MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
@@ -39,25 +50,58 @@ TEMPERATURE = float(os.getenv("OLLAMA_TEMPERATURE", "0"))
 NUM_PREDICT = int(os.getenv("OLLAMA_NUM_PREDICT", "320"))
 RETRY_NUM_PREDICT = int(os.getenv("OLLAMA_RETRY_NUM_PREDICT", "280"))
 LLM_TIMEOUT = httpx.Timeout(float(os.getenv("OLLAMA_TIMEOUT", "180")), connect=10.0)
+# Offer the academic rule checks to the LLM as tools (Ollama function calling).
+LLM_TOOLS = os.getenv("TG_LLM_TOOLS", "0") == "1"
+MAX_TOOL_CALLS = 3
 
 log = logging.getLogger("trojan_guide")
 
 
+async def _ollama_message(messages, num_predict, tools=None):
+    """One non-streaming Ollama chat call; returns the assistant message."""
+    payload = {
+        "model": MODEL,
+        "messages": messages,
+        "stream": False,
+        "keep_alive": KEEP_ALIVE,
+        "options": {"num_predict": num_predict, "temperature": TEMPERATURE},
+    }
+    if tools:
+        payload["tools"] = tools
+    async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
+        response = await client.post(URL, json=payload)
+        response.raise_for_status()
+        return response.json()["message"]
+
+
 async def _ollama_chat(messages, num_predict):
     """One non-streaming Ollama chat call with the shared speed settings."""
-    async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
-        response = await client.post(
-            URL,
-            json={
-                "model": MODEL,
-                "messages": messages,
-                "stream": False,
-                "keep_alive": KEEP_ALIVE,
-                "options": {"num_predict": num_predict, "temperature": TEMPERATURE},
-            },
-        )
-        response.raise_for_status()
-        return response.json()["message"]["content"]
+    return (await _ollama_message(messages, num_predict))["content"]
+
+
+async def _answer_with_tools(messages, docs):
+    """Let the model call rule checks, then answer with their results.
+
+    Successful results become numbered sources, so the normal citation
+    check also covers claims taken from a tool.
+    """
+    message = await _ollama_message(messages, NUM_PREDICT, tools=TOOL_SPECS)
+    calls = (message.get("tool_calls") or [])[:MAX_TOOL_CALLS]
+    if not calls:
+        return message.get("content") or "", docs, messages, []
+    results, tool_docs, follow = [], [], [message]
+    for call in calls:
+        function = call.get("function") or {}
+        result = run_tool(function.get("name"), function.get("arguments"))
+        results.append(result)
+        content = result
+        if result["ok"]:
+            tool_docs.append(tool_source(result, len(tool_docs) + 1))
+            content = {**result, "cite_as": f"[{len(docs) + len(tool_docs)}]"}
+        follow.append({"role": "tool", "content": json.dumps(content, ensure_ascii=False)})
+    messages = messages + follow
+    answer = await _ollama_chat(messages, NUM_PREDICT)
+    return answer, docs + tool_docs, messages, results
 
 
 def _warm_retrieval():
@@ -108,6 +152,8 @@ class Question(BaseModel):
     audience: str | None = None
     on_date: date | None = None
     include_demo_updates: bool = False
+    # Personal Advisor mode: selects the advisor's voice (tone only).
+    advisor_id: str | None = Field(default=None, max_length=64)
 
 
 @app.get("/health")
@@ -150,9 +196,30 @@ def _response_sources(docs):
 
 @app.post("/ask")
 async def ask(data: Question):
+    result = await _answer(data)
+    result.setdefault("answer_source", "rule")
+    # Who should handle the question: routine, advisor review, or a specialist.
+    triage = classify_question(data.question, result.get("decision_status"))
+    result["category"] = triage["category"]
+    result["category_reason"] = triage["reason"]
+    result["referrals"] = [
+        {key: office[key] for key in ("role", "name", "url", "reason")}
+        for office in triage["referrals"]
+    ]
+    note = referral_text(triage, result.get("answer"))
+    if note and isinstance(result.get("answer"), str):
+        result["answer"] = result["answer"].rstrip() + "\n\n" + note
+    # The advisor's voice wraps the answer; the answer body is never changed.
+    result["answer"] = frame_answer(data.advisor_id, result, data.question)
+    return result
+
+
+async def _answer(data: Question):
     question = data.question
     course_codes = extract_course_codes(question)
-    requested_term = extract_semester(question)
+    # "I'm taking EE 503 this semester" dates the student's own course, not
+    # the semester being asked about.
+    requested_term = extract_semester(without_status_claims(question))
     if data.include_demo_updates:
         if os.getenv("ALLOW_ADVISOR_EMAIL_DEMO") != "1":
             raise HTTPException(
@@ -209,6 +276,23 @@ async def ask(data: Question):
             "status": "review_required",
         }
 
+    # Only EE courses are collected (plus any imported syllabi); say so
+    # instead of "no evidence".
+    outside = [code for code in course_codes
+               if not is_home_department(code) and find_syllabus_term(code) is None]
+    if course_codes and len(outside) == len(course_codes):
+        return {
+            "answer": (
+                f"I only have EE courses from the USC Schedule of Classes, so I can't "
+                f"check {', '.join(outside)}. Please look it up in the USC Schedule of "
+                "Classes (https://classes.usc.edu/) or ask the department that offers it."
+            ),
+            "sources": [],
+            "status": "review_required",
+            "decision_status": "outside_collected_departments",
+            "invalid_citations": [],
+        }
+
     retrieval_question = question
     if is_personal_prerequisite(question):
         code = target_course(question)
@@ -224,6 +308,21 @@ async def ask(data: Question):
             status_code=503,
             detail=f"Academic retrieval is unavailable: {exc}",
         ) from exc
+
+    # "Which courses meet on Fridays?": list the records that match the filters.
+    if choose_retrieval_method(retrieval_question) == "catalog":
+        catalog_answer = answer_catalog_query(
+            question, docs, requested_term or data.term_code)
+        if catalog_answer is not None:
+            return {
+                "answer": catalog_answer,
+                "sources": _response_sources(docs),
+                "status": "review_required",
+                "decision_status": "evidence_available" if docs else "evidence_unavailable",
+                "invalid_citations": [],
+                "citations_required": False,
+                "missing_citations": False,
+            }
 
     decision = classify_evidence(data.question, docs)
     decision_status = decision["decision_status"]
@@ -355,7 +454,22 @@ async def ask(data: Question):
             "invalid_citations": [],
         }
 
-    direct = answer_exact_prerequisites(data.question, docs)
+    # Course record fields, overviews, comparisons, order, dependents and
+    # offering frequency come from the records, not the LLM.
+    course_answer = answer_course_question(question, docs)
+    if course_answer is not None:
+        return {
+            "answer": course_answer,
+            "sources": _response_sources(docs),
+            "status": "review_required",
+            "decision_status": "evidence_available",
+            "invalid_citations": [],
+            "citations_required": False,
+            "missing_citations": False,
+        }
+
+    direct = (answer_exact_prerequisites(data.question, docs)
+              or answer_exact_corequisites(data.question, docs))
     if direct is not None:
         return {
             "answer": direct,
@@ -489,8 +603,12 @@ async def ask(data: Question):
             "content": f"Sources:\n{context}\n\nQuestion: {data.question}",
         },
     ]
+    tool_calls = []
     try:
-        answer = await _ollama_chat(messages, NUM_PREDICT)
+        if LLM_TOOLS:
+            answer, docs, messages, tool_calls = await _answer_with_tools(messages, docs)
+        else:
+            answer = await _ollama_chat(messages, NUM_PREDICT)
     except httpx.TimeoutException as exc:
         raise HTTPException(status_code=504, detail="LLM request timed out") from exc
     except (httpx.HTTPError, KeyError, ValueError) as exc:
@@ -532,7 +650,9 @@ async def ask(data: Question):
                 course_issues = retry_course_issues
         except (httpx.HTTPError, KeyError, ValueError):
             answer = None
+    answer_source = "llm"
     if answer is None or coverage["missing_citations"] or course_issues:
+        answer_source = "excerpt_fallback"
         # Grounded excerpts are more useful than a fabricated policy answer.
         answer = cite_safe_policy_excerpts(docs) or (
             "I found related USC sources, but couldn't produce an answer "
@@ -552,5 +672,7 @@ async def ask(data: Question):
         "status": "review_required",
         "decision_status": "evidence_available",
         "invalid_citations": invalid,
+        "answer_source": answer_source,
+        "tool_calls": tool_calls,
         **coverage,
     }

@@ -804,20 +804,21 @@ All advisors are fictional AI personas.
 - Academic personality presentation without rewriting verified answers.
 - Backward compatibility with V1.
 
-### Enable V2
+### Start the application
 
-V2 is experimental and disabled by default.
+V2 is enabled by default. No additional configuration is required.
 
 Start the backend in PowerShell:
 
-    $env:TG_PERSONALITY_V2 = "1"
     py -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
 
 Start the frontend in a separate terminal:
 
     py -m streamlit run frontend/app.py
 
-To revert to V1, restart the backend with TG_PERSONALITY_V2 set to 0.
+To optionally revert to V1, set TG_PERSONALITY_V2 to 0 before starting the backend.
+
+To restore the default V2 behavior, remove the environment variable or set it to 1.
 
 ### Configuration
 

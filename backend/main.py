@@ -29,7 +29,7 @@ from backend.persona_identity import answer_identity_question
 from backend.student_memory import extract_student_memory
 from backend.persona_conversation import answer_conversation_message
 from backend.conversation_intent import classify_conversation_intent
-from backend.personality_service import generate_conversation
+from backend.personality_service import generate_behavioral_conversation
 from backend.personality_fallback import safety_response
 from backend.contextual_query import contextualize_query
 from backend.advisor_personas import get_persona
@@ -319,7 +319,7 @@ async def ask(data: Question):
         )
 
         if PERSONALITY_V2 and intent == "conversation_candidate":
-            generated = await generate_conversation(
+            generated = await generate_behavioral_conversation(
                 data.advisor_id,
                 data.question,
                 _ollama_chat,

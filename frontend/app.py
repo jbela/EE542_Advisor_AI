@@ -582,7 +582,11 @@ API_URL = os.getenv(
 )
 
 
-def get_api_response(question: str, advisor_id: str | None = None) -> dict:
+def get_api_response(
+    question: str,
+    advisor_id: str | None = None,
+    conversation_history=None,
+) -> dict:
     payload = {
         "question": question,
         "include_demo_updates": (
@@ -591,6 +595,12 @@ def get_api_response(question: str, advisor_id: str | None = None) -> dict:
     }
     if advisor_id:
         payload["advisor_id"] = advisor_id
+
+        from backend.conversation_context import prepare_conversation_context
+
+        payload["conversation_history"] = prepare_conversation_context(
+            conversation_history or []
+        )
     try:
         response = requests.post(
             API_URL,
@@ -1189,7 +1199,11 @@ if prompt:
 
     response_advisor_id = chat.get("advisor_id") if mode == "Personal Advisor" else None
     with st.spinner("USC Trojan Guide is thinking..."):
-        result = get_api_response(prompt, response_advisor_id)
+        result = get_api_response(
+            prompt,
+            response_advisor_id,
+            conversation_history=messages[:-1],
+        )
 
     messages.append({
         "role": "assistant",

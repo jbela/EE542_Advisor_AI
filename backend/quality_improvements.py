@@ -9,6 +9,83 @@ _CODE = re.compile(r'\b[A-Z]{2,5}\s*-?\s*\d{3}[A-Z]?\b', re.I)
 _CITE = re.compile(r'\[(\d+)\]')
 
 
+_STOP.update({
+    "graduate", "undergraduate", "masters", "master",
+    "doctoral", "phd", "level", "semester", "spring",
+    "summer", "fall", "term", "next", "current",
+    "engineering", "student", "students",
+    "available", "best", "non", "please",
+})
+
+
+TOPIC_ALIASES = {
+    "computer vision": (
+        "computer vision",
+        "image processing",
+        "image enhancement",
+        "image recognition",
+        "image segmentation",
+        "object detection",
+        "edge detection",
+        "texture analysis",
+        "convolutional neural networks",
+        "convolutional and recurrent neural networks",
+        "convolutional networks",
+        "visual recognition",
+        "image classification",
+        "image analysis",
+        "image filtering",
+        "image restoration",
+        "image sampling",
+    ),
+    "machine learning": (
+        "machine learning",
+        "deep learning",
+        "supervised learning",
+        "unsupervised learning",
+        "learning algorithms",
+        "neural networks",
+        "ml accelerators",
+    ),
+}
+
+
+def topic_match_score(question, content, terms):
+    """Require topic evidence rather than generic keyword overlap."""
+
+    normalized_question = " ".join(question.lower().split())
+    normalized_content = " ".join(content.lower().split())
+
+    recognized = [
+        topic for topic in TOPIC_ALIASES
+        if re.search(
+            r"\b" + re.escape(topic) + r"\b",
+            normalized_question,
+        )
+    ]
+
+    if recognized:
+        score = 0
+
+        for topic in recognized:
+            for alias in TOPIC_ALIASES[topic]:
+                if re.search(
+                    r"\b" + re.escape(alias) + r"\b",
+                    normalized_content,
+                ):
+                    score += 3 if alias == topic else 1
+
+        return score
+
+    return sum(
+        bool(re.search(
+            r"\b" + re.escape(term) + r"\b",
+            normalized_content,
+        ))
+        for term in terms
+    )
+
+
 def course_terms(question):
     return {w for w in re.findall(r'[a-z]{3,}', question.lower()) if w not in _STOP}
 
@@ -80,12 +157,12 @@ def course_discovery_answer(question, docs, limit=5):
         # relevance from BGE rank or course title alone.
         title = doc.get('title') or code
         content = f'{title} {desc}'.lower()
-        matched = {t for t in terms if re.search(r'\b' + re.escape(t) + r'\b', content)}
-        if not matched:
+        score = topic_match_score(question, content, terms)
+        if not score:
             continue
         seen.add(code)
         # Keep input retrieval order for equal coverage; reward broader match.
-        options.append((len(matched), i, code, title, desc, doc))
+        options.append((score, i, code, title, desc, doc))
     options.sort(key=lambda x: (-x[0], x[1]))
     if not options:
         return None

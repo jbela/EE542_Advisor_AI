@@ -25,6 +25,11 @@ from backend.answer_quality import (
 from backend.prompts import RETRY as RETRY_PROMPT, system_prompt
 from backend.academic_tools import TOOL_SPECS, run_tool, tool_source
 from backend.advisor_personas import frame_answer
+from backend.persona_identity import answer_identity_question
+from backend.student_memory import extract_student_memory
+from backend.persona_conversation import answer_conversation_message
+from backend.contextual_query import contextualize_query
+from backend.advisor_personas import get_persona
 from backend.question_triage import classify_question, referral_text
 from backend.policy_answers import final_semester_answer
 from backend.course_answers import answer_course_question
@@ -146,6 +151,11 @@ app = FastAPI(title="USC Advisor AI Backend", lifespan=lifespan)
 app.include_router(review_router)
 
 
+class ConversationMessage(BaseModel):
+    role: str = Field(pattern=r"^(user|assistant)$")
+    content: str = Field(min_length=1, max_length=2000)
+
+
 class Question(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     term_code: str = "20271"
@@ -156,6 +166,11 @@ class Question(BaseModel):
     include_demo_updates: bool = False
     # Personal Advisor mode: selects the advisor's voice (tone only).
     advisor_id: str | None = Field(default=None, max_length=64)
+
+    conversation_history: list[ConversationMessage] = Field(
+        default_factory=list,
+        max_length=12,
+    )
 
 
 @app.get("/health")
@@ -198,7 +213,81 @@ def _response_sources(docs):
 
 @app.post("/ask")
 async def ask(data: Question):
-    result = await _answer(data)
+    if not data.include_demo_updates:
+        identity_answer = answer_identity_question(
+            data.advisor_id,
+            data.question,
+        )
+
+        if identity_answer is not None:
+            return {
+                "answer": identity_answer,
+                "sources": [],
+                "status": "ok",
+                "decision_status": "persona_information",
+                "answer_source": "rule",
+                "category": "routine",
+                "category_reason": "Configured fictional advisor information.",
+                "referrals": [],
+                "invalid_citations": [],
+                "citations_required": False,
+                "missing_citations": False,
+            }
+
+    personalization_enabled = (
+        get_persona(data.advisor_id) is not None
+        and not data.include_demo_updates
+    )
+
+    history = (
+        [message.model_dump() for message in data.conversation_history]
+        if personalization_enabled
+        else []
+    )
+
+    memory = (
+        extract_student_memory(history, data.question)
+        if personalization_enabled
+        else {}
+    )
+
+    if personalization_enabled:
+        conversation_answer = answer_conversation_message(
+            data.advisor_id,
+            data.question,
+            history=history,
+        )
+
+        if conversation_answer is not None:
+            return {
+                "answer": conversation_answer,
+                "sources": [],
+                "status": "ok",
+                "decision_status": "conversation_acknowledgment",
+                "answer_source": "rule",
+                "category": "routine",
+                "category_reason": "Student context or conversational interaction.",
+                "referrals": [],
+                "invalid_citations": [],
+                "citations_required": False,
+                "missing_citations": False,
+                "cited_source_count": 0,
+            }
+
+    effective_question = (
+        contextualize_query(data.question, memory)
+        if personalization_enabled
+        else data.question
+    )
+
+    academic_data = data.model_copy(
+        update={
+            "question": effective_question,
+            "conversation_history": [],
+        }
+    )
+
+    result = await _answer(academic_data)
     result.setdefault("answer_source", "rule")
     # Who should handle the question: routine, advisor review, or a specialist.
     triage = classify_question(data.question, result.get("decision_status"))
@@ -212,7 +301,13 @@ async def ask(data: Question):
     if note and isinstance(result.get("answer"), str):
         result["answer"] = result["answer"].rstrip() + "\n\n" + note
     # The advisor's voice wraps the answer; the answer body is never changed.
-    result["answer"] = frame_answer(data.advisor_id, result, data.question)
+    result["answer"] = frame_answer(
+        data.advisor_id,
+        result,
+        data.question,
+        history=history,
+        memory=memory,
+    )
     return result
 
 

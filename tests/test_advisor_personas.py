@@ -35,11 +35,81 @@ class TestAdvisorPersonas(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(daniel["answer"].startswith(DANIEL["found"]["openers"]))
         self.assertEqual(plain["sources"], daniel["sources"])
 
-    async def test_other_advisors_are_unchanged(self):
-        plain, _ = await self._ask(None, EVIDENCE)
-        for advisor_id in ("jennie-park", "arjun-patel", "unknown"):
-            other, _ = await self._ask(advisor_id, EVIDENCE)
-            self.assertEqual(other["answer"], plain["answer"])
+    async def test_unknown_advisor_is_unchanged(self):
+        plain, plain_request = await self._ask(None, EVIDENCE)
+        other, other_request = await self._ask("unknown", EVIDENCE)
+
+        self.assertEqual(other["answer"], plain["answer"])
+        self.assertEqual(other["sources"], plain["sources"])
+        self.assertEqual(other_request, plain_request)
+
+    async def test_all_personas_preserve_academic_answer(self):
+        plain, plain_request = await self._ask(None, EVIDENCE)
+
+        for advisor_id, persona in PERSONAS.items():
+            with self.subTest(advisor=advisor_id):
+                result, request = await self._ask(
+                    advisor_id, EVIDENCE
+                )
+
+                self.assertEqual(request, plain_request)
+                self.assertEqual(result["sources"], plain["sources"])
+                self.assertIn(plain["answer"], result["answer"])
+
+                self.assertTrue(
+                    result["answer"].startswith(
+                        persona["found"]["openers"]
+                    )
+                )
+
+                self.assertTrue(
+                    result["answer"].endswith(
+                        persona["found"]["closers"]
+                    )
+                )
+
+    async def test_all_personas_handle_unverified_evidence(self):
+        plain, _ = await self._ask(None, [])
+
+        for advisor_id, persona in PERSONAS.items():
+            with self.subTest(advisor=advisor_id):
+                result, _ = await self._ask(advisor_id, [])
+
+                self.assertIn(plain["answer"], result["answer"])
+
+                self.assertTrue(
+                    result["answer"].startswith(
+                        persona["unverified"]["openers"]
+                    )
+                )
+
+                self.assertEqual(result["sources"], plain["sources"])
+
+    def test_personas_have_distinct_voices(self):
+        result = {
+            "answer": "The verified prerequisite is EE 503. [1]",
+            "sources": [{}],
+        }
+
+        answers = [
+            frame_answer(advisor_id, result, "What are the prerequisites?")
+            for advisor_id in PERSONAS
+        ]
+
+        self.assertEqual(len(set(answers)), 3)
+
+    def test_all_personas_are_stable(self):
+        result = {
+            "answer": "The verified prerequisite is EE 503. [1]",
+            "sources": [{}],
+        }
+
+        for advisor_id in PERSONAS:
+            with self.subTest(advisor=advisor_id):
+                first = frame_answer(advisor_id, result, "Example question")
+                second = frame_answer(advisor_id, result, "Example question")
+
+                self.assertEqual(first, second)
 
     async def test_daniel_uses_unverified_voice_without_evidence(self):
         plain, _ = await self._ask(None, [])

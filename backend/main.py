@@ -86,7 +86,7 @@ RETRY_NUM_PREDICT = int(os.getenv("OLLAMA_RETRY_NUM_PREDICT", "280"))
 LLM_TIMEOUT = httpx.Timeout(float(os.getenv("OLLAMA_TIMEOUT", "180")), connect=10.0)
 # Offer the academic rule checks to the LLM as tools (Ollama function calling).
 LLM_TOOLS = os.getenv("TG_LLM_TOOLS", "0") == "1"
-PERSONALITY_V2 = os.getenv("TG_PERSONALITY_V2", "0") == "1"
+PERSONALITY_V2 = os.getenv("TG_PERSONALITY_V2", "1") == "1"
 MAX_TOOL_CALLS = 3
 
 log = logging.getLogger("trojan_guide")

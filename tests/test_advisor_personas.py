@@ -19,7 +19,8 @@ DANIEL = PERSONAS["daniel-brooks"]
 
 class TestAdvisorPersonas(unittest.IsolatedAsyncioTestCase):
     async def _ask(self, advisor_id, evidence):
-        with patch.object(main, "get_context", return_value=evidence), \
+        with patch.object(main, "PERSONALITY_V2", False), \
+             patch.object(main, "get_context", return_value=evidence), \
              patch.object(main.httpx, "AsyncClient", FakeClient):
             FakeClient.last_request = None
             answer = await main.ask(main.Question(

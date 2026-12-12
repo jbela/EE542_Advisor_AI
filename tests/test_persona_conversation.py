@@ -91,7 +91,9 @@ class TestPersonaConversation(unittest.TestCase):
             "Thank you.",
         ]
 
-        with patch("backend.main._answer") as academic:
+        with patch("backend.main.PERSONALITY_V2", False), patch(
+            "backend.main._answer"
+        ) as academic:
             for advisor_id in PERSONAS:
                 for question in questions:
                     response = client.post(

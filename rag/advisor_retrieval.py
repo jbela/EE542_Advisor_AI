@@ -6,6 +6,8 @@ should use retrieve_for_advisor() instead of deciding routes independently.
 import re
 
 from rag.course_lookup import get_term_collection_status
+from rag.course_query import is_collected, parse_course_question, resolve_terms
+from rag.catalog_query import course_matches, parse_catalog_filters
 from rag.syllabus_lookup import find_syllabus_term
 from rag.syllabus_grading import lookup_grading_fact
 from rag.academic_intent import is_degree_policy
@@ -18,6 +20,7 @@ from rag.institution_documents import (
 from rag.course_lookup import (
     extract_course_codes,
     find_course_offerings,
+    list_courses,
     lookup_course,
     lookup_course_history,
     COURSES_DIR,
@@ -25,6 +28,16 @@ from rag.course_lookup import (
 
 
 from config.institution_context import get_default_term
+
+# Grading-policy questions can only be answered from a syllabus, so they
+# take the syllabus route even when none is imported (the answer then says
+# so instead of borrowing another course's catalog grading mode).
+GRADING_POLICY_PATTERN = re.compile(
+    r"\b(?:grading\s+(?:policy|policies|breakdown|scheme|weights?)|"
+    r"grade\s+(?:breakdown|weights?|distribution)|how\s+(?:is|are)\s+.{0,40}\bgraded|"
+    r"worth(?!\s+(?:it|taking))|late\s+(?:policy|submissions?)|attendance\s+policy)\b",
+    re.IGNORECASE,
+)
 
 SYLLABUS_CONTENT_PATTERN = re.compile(
     r"\b("
@@ -73,20 +86,13 @@ SEMESTER_PATTERN = re.compile(
 
 
 def extract_semester(question):
-    matches = SEMESTER_PATTERN.findall(question)
+    """The one semester a question names, or None for none or several.
 
-    if len(matches) != 1:
-        return None
-
-    season, year = matches[0]
-
-    season_codes = {
-        "spring": "1",
-        "summer": "2",
-        "fall": "3",
-    }
-
-    return year + season_codes[season.lower()]
+    Understands "Fall 2026", "fall '26", "Sp27", term codes and relative
+    phrases such as "this semester" (see rag.course_query.resolve_terms).
+    """
+    terms = resolve_terms(question)
+    return terms[0] if len(terms) == 1 else None
 
 
 EXACT_LOOKUP_PATTERN = re.compile(
@@ -158,7 +164,8 @@ SUBJECT_DISCOVERY_PATTERN = re.compile(
 # Classes record for the requested semester, not from a syllabus.
 SCHEDULE_PATTERN = re.compile(
     r"\b(?:when does .{0,40}\bmeet|meeting (?:times?|days?)|what time|"
-    r"class times?|lecture times?|days? and times?|who (?:teaches|is teaching)|"
+    r"class times?|lecture times?|days? and times?|"
+    r"who (?:teaches|taught|is teaching|was teaching|will teach)|"
     r"instructors?|professors?|open seats?|seats?|how full|"
     r"sections?|time slots?)\b",
     re.IGNORECASE,
@@ -193,6 +200,17 @@ ENROLLMENT_PATTERN = re.compile(
     r"need both|need either)\b",
     re.IGNORECASE,
 )
+
+
+LISTING_CUE = re.compile(
+    r"\b(?:which|what|list|show|are there|any|how many|find|give me|number of)\b", re.I)
+
+
+def catalog_filters(question):
+    """Catalog filters for a listing question ("Which ... courses ..."), else None."""
+    if not LISTING_CUE.search(question):
+        return None
+    return parse_catalog_filters(question)
 
 
 def choose_retrieval_method(question):
@@ -238,6 +256,18 @@ def choose_retrieval_method(question):
         q = question.lower()
 
         if has_personal_prerequisite_intent(question):
+            return "exact"
+
+        # Course operations that the generic patterns below would misread:
+        # "how often is X offered" is not "is X offered", and comparing two
+        # courses is not comparing two semesters.
+        operation = parse_course_question(question)["operation"]
+        # Comparing syllabus content (grading, policies) stays a syllabus comparison.
+        if operation == "compare_courses" and SYLLABUS_CONTENT_PATTERN.search(question):
+            operation = None
+        if operation in ("frequency", "reverse_prerequisites", "compare_courses"):
+            return operation
+        if operation == "sequence":
             return "exact"
 
         if (
@@ -290,10 +320,24 @@ def choose_retrieval_method(question):
         if EXACT_LOOKUP_PATTERN.search(question):
             return "exact"
 
+        # A named collected course is answered from its record, not from a
+        # semantic search that can rank other courses first. "Courses like
+        # EE 559" still searches for similar courses.
+        parsed = parse_course_question(question)
+        if any(is_collected(code) for code in codes) and not parsed["similar"]:
+            return "exact"
+
         return "course"
 
     if POLICY_PATTERN.search(question):
         return "policy"
+
+    # "Which 500-level courses have no prerequisites?" filters the whole
+    # semester; with a topic ("graduate courses on signal processing") the
+    # filters narrow a semantic search instead.
+    filters = catalog_filters(question)
+    if filters is not None:
+        return "course" if filters["topic"] else "catalog"
 
     if (
         COURSE_PATTERN.search(question)
@@ -441,27 +485,7 @@ def _comparison_evidence(
     institution_id=None,
 ):
     institution_id = resolve_institution_id(institution_id)
-
-    term_names = {
-        "Spring": "1",
-        "Summer": "2",
-        "Fall": "3",
-    }
-
-    matches = re.findall(
-        r"\b(Spring|Summer|Fall)\s+(20\d{2})\b",
-        question,
-        re.IGNORECASE,
-    )
-
-    terms = []
-
-    for season, year in matches:
-        season_digit = term_names[season.capitalize()]
-        code_term = f"{year}{season_digit}"
-
-        if code_term not in terms:
-            terms.append(code_term)
+    terms = resolve_terms(question)
 
     if len(terms) != 2:
         return [{
@@ -511,6 +535,36 @@ def _comparison_evidence(
             })
 
     return results
+
+
+def _requirement_codes(rule):
+    if isinstance(rule, dict):
+        found = set(rule.get("courses") or [])
+        for group in rule.get("groups") or []:
+            found |= _requirement_codes(group)
+        return found
+    return set()
+
+
+def _dependent_evidence(code, term_code, limit=15, institution_id=None):
+    """Courses in a semester that list code as a prerequisite or corequisite."""
+    institution_id = resolve_institution_id(institution_id)
+    results = []
+    for course in list_courses(term_code, institution_id=institution_id):
+        for kind, key in (("prerequisite", "prerequisites_display"),
+                          ("corequisite", "corequisites_display")):
+            if code in _requirement_codes(course.get(key)):
+                results.append({**_course_evidence(course, term_code, institution_id=institution_id),
+                                "role": "dependent", "required_course": code,
+                                "requirement_kind": kind})
+                break
+    if not results:
+        # Keep the asked-about course so the answer can say none were found.
+        course = lookup_course(code, term_code, institution_id=institution_id)
+        if course is not None:
+            results.append({**_course_evidence(course, term_code, institution_id=institution_id),
+                            "role": "target", "required_course": code})
+    return results[:limit]
 
 
 def prioritize_course_codes(question):
@@ -619,9 +673,14 @@ def retrieve_for_advisor(
     codes = extract_course_codes(question)
 
     # Explicit syllabus questions use imported course documents.
+    grading_policy = bool(
+        GRADING_POLICY_PATTERN.search(question) and not asks_schedule(question)
+    )
     if (
         len(codes) == 1
         and (
+            grading_policy
+            or
             re.search(
                 r"\bsyllab(?:us|i)\b",
                 question,
@@ -655,12 +714,13 @@ def retrieve_for_advisor(
         )
 
         if selected_term is None:
-            if explicit_term is not None:
+            if explicit_term is not None or grading_policy:
                 from rag.syllabus_lookup import syllabus_availability
 
+                requested = explicit_term or term_code
                 availability = syllabus_availability(
                     codes[0],
-                    explicit_term,
+                    requested,
                     institution_id=institution_id,
                 )
 
@@ -668,8 +728,8 @@ def retrieve_for_advisor(
                     "retrieval_method": "syllabus_unavailable",
                     "source_type": "syllabus",
                     "course_code": codes[0],
-                    "term_code": explicit_term,
-                    "requested_term": explicit_term,
+                    "term_code": requested,
+                    "requested_term": requested,
                     "available_terms": availability["available_terms"],
                     "historical": False,
                     "institution_id": institution_id,
@@ -726,14 +786,18 @@ def retrieve_for_advisor(
         ]
 
     if method == "availability":
+        # "Is EE 510 offered in Fall 2026 or Spring 2027?" checks each semester.
+        terms = resolve_terms(question)
+        terms = terms if len(terms) > 1 else [term_code]
         return [
-        _availability_evidence(
+            _availability_evidence(
                 code,
-                term_code,
+                term,
                 institution_id=institution_id,
             )
-            for code in codes[:top_k]
-        ]
+            for code in codes
+            for term in terms
+        ][:top_k]
 
     if method == "history":
         results = []
@@ -744,6 +808,34 @@ def retrieve_for_advisor(
             )
 
         return results[:top_k]
+
+    if method == "frequency":
+        # The newest record carries every collected offering in available_terms.
+        return [
+            evidence for code in codes
+            for evidence in _history_evidence(code, term_code, institution_id=institution_id)[:1]
+        ]
+
+    if method == "compare_courses":
+        results = []
+        for code in codes[:4]:
+            course = lookup_course(code, term_code, institution_id=institution_id) or lookup_course_history(code, term_code, institution_id=institution_id)
+            if course is not None:
+                results.append({**_course_evidence(course, term_code, institution_id=institution_id), "role": "compared"})
+        return results
+
+    if method == "reverse_prerequisites":
+        return _dependent_evidence(codes[0], term_code, institution_id=institution_id)
+
+    if method == "catalog":
+        filters = catalog_filters(question)
+        results = []
+        for course in list_courses(term_code, institution_id=institution_id):
+            matched, sections = course_matches(course, filters)
+            if matched:
+                results.append({**_course_evidence(course, term_code, institution_id=institution_id), "role": "catalog_match",
+                                "matched_sections": [s.get("section_id") for s in sections]})
+        return results
 
 
     # Compare syllabus-specific information across courses.
@@ -887,12 +979,21 @@ def retrieve_for_advisor(
     if method == "course":
         from rag.discovery_retrieve import retrieve_discovery
 
+        filters = catalog_filters(question)
         results = retrieve_discovery(
             question,
             term_code=term_code,
-            top_k=top_k,
+            top_k=top_k * 8 if filters else top_k,
             institution_id=institution_id,
         )
+        if filters:
+            # "Graduate courses on X": keep only search results that pass the filters.
+            kept = []
+            for result in results:
+                record = lookup_course(result.get("course_code", ""), term_code, institution_id=institution_id)
+                if record is not None and course_matches(record, filters)[0]:
+                    kept.append(result)
+            results = kept[:top_k]
 
         enriched = []
         for result in results:

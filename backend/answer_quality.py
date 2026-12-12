@@ -11,6 +11,63 @@ FACT_QUESTION = re.compile(
     r"\b(?:prerequisites?|pre[- ]?reqs?|what do i need (?:to take|before)|"
     r"what(?:'s| is| are) required before|do i need)\b", re.I,
 )
+COREQ_QUESTION = re.compile(r"\bco-?req(?:uisite)?s?\b", re.I)
+
+
+def unverified_parts(rule):
+    """Readable groups of an unverified rule: 'EE 503', 'one of (EE 441 or EE 510)'."""
+    if not isinstance(rule, dict):
+        return []
+    groups = rule.get("groups")
+    if isinstance(groups, list):
+        return [part for group in groups for part in unverified_parts(group)]
+    courses = [c for c in rule.get("courses") or [] if isinstance(c, str)]
+    if len(courses) == 1:
+        return courses
+    if courses:
+        return ["one of (" + " or ".join(courses) + ")"]
+    return []
+
+
+def corequisite_statement(code, doc):
+    """One sentence about listed corequisites, or None if none are listed."""
+    rule = doc.get("corequisites_structured")
+    if not rule:
+        return None
+    term = format_term(doc.get("term_code"))
+    formatted = format_rule(rule)
+    if formatted is None:
+        return (f"The {term} record for {code} lists corequisites, but their logical "
+                "relationship has not been verified; check the official listing.")
+    return (f"Corequisites listed for {code} in {term}: {formatted} (must be completed "
+            "before or taken in the same term).")
+
+
+def answer_exact_corequisites(question, docs):
+    """Answer a direct corequisite question from the course record."""
+    if is_personal_prerequisite(question) or not COREQ_QUESTION.search(question):
+        return None
+    if FACT_QUESTION.search(question):
+        return None  # handled with prerequisites
+    code = target_course(question)
+    matches = [(i, doc) for i, doc in enumerate(docs, 1)
+               if doc.get("retrieval_method") == "exact" and doc.get("course_code") == code]
+    if not code or len(matches) != 1:
+        return None
+    i, doc = matches[0]
+    cite = f" [{i}]" if doc.get("url") else ""
+    statement = corequisite_statement(code, doc)
+    if statement is None:
+        term = format_term(doc.get("term_code"))
+        if doc.get("corequisites_structured") == []:
+            statement = f"No corequisites are listed in the collected {term} record for {code}."
+        else:
+            statement = (f"The available {term} course record does not specify corequisites "
+                         f"for {code}. This does not establish that none are required.")
+    if doc.get("historical"):
+        statement += (f" This comes from a historical record; current requirements for "
+                      f"{format_term(doc.get('requested_term'))} are not confirmed.")
+    return statement + cite
 
 
 CITATION_GROUP = re.compile(r"\[(\s*\d+\s*(?:(?:[-–,]|and)\s*\d+\s*)+)\]")
@@ -93,7 +150,11 @@ def answer_exact_prerequisites(question, docs):
         formatted = format_rule(rule) or format_requirement(rule)
         statement = f"The verified listed prerequisites for {code} in {term} are {formatted}."
     elif isinstance(rule, dict) and rule.get("operator") == "UNVERIFIED":
-        statement = f"The collected {term} record for {code} contains prerequisite data, but the logical relationship has not been verified. Please check the official listing or the department."
+        parts = unverified_parts(rule)
+        listed = f" lists {'; '.join(parts)}," if parts else " contains prerequisite data,"
+        statement = (f"The collected {term} record for {code}{listed} but how these requirements "
+                     "combine (AND/OR) has not been verified. Please check the official listing "
+                     "or the department.")
     else:
         statement = f"The {term} record for {code} lists prerequisites: {format_rule(rule) or format_requirement(rule)}."
     cite = f" [{i}]" if doc.get("url") else ""
@@ -104,6 +165,9 @@ def answer_exact_prerequisites(question, docs):
         statement += (f" {code} is not listed in the collected {format_term(doc.get('requested_term'))} "
                       "records, so this is historical information; current prerequisites and "
                       "future availability are not confirmed.")
+    coreq = corequisite_statement(code, doc)
+    if coreq:
+        statement += " " + coreq
     statement += cite
     from backend.course_schedule import prerequisite_change
     change = prerequisite_change(code, doc.get("term_code"))

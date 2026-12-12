@@ -14,10 +14,30 @@ prerequisites prereq prereqs requirements required
 graduate undergraduate postgraduate master masters
 bachelor bachelors doctoral student students level
 spring summer fall winter semester term university
+engineering phd next current non please
 """.split())
 
 
 TOPIC_ALIASES = {
+    "computer vision": (
+        "computer vision",
+        "image processing",
+        "image enhancement",
+        "image recognition",
+        "image segmentation",
+        "object detection",
+        "edge detection",
+        "texture analysis",
+        "convolutional neural networks",
+        "convolutional and recurrent neural networks",
+        "convolutional networks",
+        "visual recognition",
+        "image classification",
+        "image analysis",
+        "image filtering",
+        "image restoration",
+        "image sampling",
+    ),
     "machine learning": (
         "machine learning",
         "deep learning",

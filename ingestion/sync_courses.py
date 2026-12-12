@@ -3,6 +3,7 @@ import time
 from pathlib import Path
 
 from ingestion.collect_courses import fetch_courses, save_course_data
+from ingestion.verify_requirements import verify_term
 
 ROOT = Path(__file__).resolve().parents[1]
 TERMS_FILE = ROOT / "data" / "processed" / "terms.json"
@@ -39,6 +40,10 @@ def main():
             result = save_course_data(course_data)
             if result["academic_changed"]:
                 academic_updates = True
+                # Requisites changed: rebuild the verified rules for the term.
+                count, skipped = verify_term(code)
+                print(f"Verified requisites for {count} courses"
+                      + (f"; left unverified: {', '.join(skipped)}" if skipped else ""))
         except Exception as error:
             print(f"ERROR synchronizing {name}: {error}")
             failed_terms.append(code)

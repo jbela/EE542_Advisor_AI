@@ -168,6 +168,44 @@ def evaluate_prerequisites(
 
     return evaluate_group(prerequisites, completed, incomplete)
 
+
+def evaluate_corequisites(
+    corequisites,
+    completed_courses,
+    concurrent_courses=None,
+    not_completed_courses=None,
+):
+    """Evaluate listed corequisites with the same three-valued logic.
+
+    A corequisite is met by a course completed earlier or taken in the same
+    term. Returns "none_listed" for an empty list and "unknown" whenever the
+    record is missing, ambiguous (UNVERIFIED), or the student's courses are.
+    Courses the student did not mention are never assumed incomplete.
+    """
+    if corequisites == []:
+        return "none_listed"
+    if not isinstance(corequisites, dict):
+        return "unknown"
+
+    groups = []
+    for value in (completed_courses, concurrent_courses or set(),
+                  not_completed_courses or set()):
+        if not isinstance(value, (set, list, tuple)):
+            return "unknown"
+        normalized = {normalize_course_code(code) for code in value}
+        if None in normalized:
+            return "unknown"
+        groups.append(normalized)
+
+    completed, concurrent, incomplete = groups
+    met = completed | concurrent
+    # "Not completed" does not rule out taking it this term.
+    incomplete -= concurrent
+    if met & incomplete:
+        return "unknown"
+    return evaluate_group(corequisites, met, incomplete)
+
+
 def extract_course_statuses(question):
     """Extract course completion from narrowly supported statements.
 

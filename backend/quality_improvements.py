@@ -10,6 +10,83 @@ _CODE = re.compile(r'\b[A-Z]{2,5}\s*-?\s*\d{3}[A-Z]?\b', re.I)
 _CITE = re.compile(r'\[(\d+)\]')
 
 
+_STOP.update({
+    "graduate", "undergraduate", "masters", "master",
+    "doctoral", "phd", "level", "semester", "spring",
+    "summer", "fall", "term", "next", "current",
+    "engineering", "student", "students",
+    "available", "best", "non", "please",
+})
+
+
+TOPIC_ALIASES = {
+    "computer vision": (
+        "computer vision",
+        "image processing",
+        "image enhancement",
+        "image recognition",
+        "image segmentation",
+        "object detection",
+        "edge detection",
+        "texture analysis",
+        "convolutional neural networks",
+        "convolutional and recurrent neural networks",
+        "convolutional networks",
+        "visual recognition",
+        "image classification",
+        "image analysis",
+        "image filtering",
+        "image restoration",
+        "image sampling",
+    ),
+    "machine learning": (
+        "machine learning",
+        "deep learning",
+        "supervised learning",
+        "unsupervised learning",
+        "learning algorithms",
+        "neural networks",
+        "ml accelerators",
+    ),
+}
+
+
+def topic_match_score(question, content, terms):
+    """Require topic evidence rather than generic keyword overlap."""
+
+    normalized_question = " ".join(question.lower().split())
+    normalized_content = " ".join(content.lower().split())
+
+    recognized = [
+        topic for topic in TOPIC_ALIASES
+        if re.search(
+            r"\b" + re.escape(topic) + r"\b",
+            normalized_question,
+        )
+    ]
+
+    if recognized:
+        score = 0
+
+        for topic in recognized:
+            for alias in TOPIC_ALIASES[topic]:
+                if re.search(
+                    r"\b" + re.escape(alias) + r"\b",
+                    normalized_content,
+                ):
+                    score += 3 if alias == topic else 1
+
+        return score
+
+    return sum(
+        bool(re.search(
+            r"\b" + re.escape(term) + r"\b",
+            normalized_content,
+        ))
+        for term in terms
+    )
+
+
 def course_terms(question):
     return {w for w in re.findall(r'[a-z]{3,}', question.lower()) if w not in _STOP}
 
@@ -114,9 +191,15 @@ def course_discovery_answer(question, docs, limit=5):
 
 
 def catalog_availability_answer(docs):
-    """Structured status, not model speculation. Only single-course queries."""
-    if len(docs) != 1 or docs[0].get('retrieval_method') != 'availability':
+    """Structured status, not model speculation; one line per course and semester."""
+    if not docs or any(d.get('retrieval_method') != 'availability' for d in docs):
         return None
+    if len(docs) > 1:
+        lines = [_availability_line(d, i) for i, d in enumerate(docs, 1)]
+        if None in lines:
+            return None
+        return '\n'.join(f'- {line}' for line in lines) + (
+            '\n\nA listing does not confirm open seats or eligibility to register.')
     d = docs[0]
     status = d.get('availability_status')
     term = format_term(d.get('requested_term') or d.get('term_code'))
@@ -131,6 +214,20 @@ def catalog_availability_answer(docs):
     if status == 'term_not_collected':
         return (f'USC course records for {term} have not been collected in this system, '
                 f'so I cannot verify whether {code} is listed. Check the official USC Schedule of Classes.')
+    return None
+
+
+def _availability_line(d, index):
+    term = format_term(d.get('requested_term') or d.get('term_code'))
+    code = d.get('course_code') or 'This course'
+    cite = f' [{index}]' if d.get('url') else ''
+    status = d.get('availability_status')
+    if status == 'listed' and d.get('requested_term_checked', False):
+        return f'{code} appears in the collected USC course listings for {term}.{cite}'
+    if status == 'not_listed' and d.get('requested_term_checked', False):
+        return f'{code} was not found in the collected USC course listings for {term}.{cite}'
+    if status == 'term_not_collected':
+        return f'USC course records for {term} have not been collected, so {code} cannot be checked.'
     return None
 
 

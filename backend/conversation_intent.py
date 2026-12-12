@@ -103,3 +103,66 @@ def classify_conversation_intent(question):
         return "conversation_candidate"
 
     return "academic"
+
+def has_explicit_academic_signal(question):
+    """Identify academic signals independently of default routing."""
+
+    if not isinstance(question, str):
+        return False
+
+    text = normalize_message(question)
+
+    return bool(
+        COURSE_CODE.search(text)
+        or ACADEMIC_FACTS.search(text)
+        or ACADEMIC_ACTION.search(text)
+        or is_degree_policy(text)
+    )
+
+
+def classify_contextual_intent(question, history=None):
+    """Identify possible conversational follow-ups conservatively."""
+
+    from backend.conversation_context import prepare_personality_history
+
+    intent = classify_conversation_intent(question)
+
+    if intent in ("safety", "identity", "memory"):
+        return intent
+
+    if has_explicit_academic_signal(question):
+        return "academic"
+
+    if intent == "conversation_candidate":
+        return intent
+
+    if not isinstance(question, str) or not question.strip():
+        return "academic"
+
+    context = prepare_personality_history(history)
+
+    if len(context) < 2:
+        return "academic"
+
+    if context[-1]["role"] != "assistant":
+        return "academic"
+
+    if context[-2]["role"] != "user":
+        return "academic"
+
+    previous_question = context[-2]["content"]
+
+    if classify_conversation_intent(
+        previous_question
+    ) != "conversation_candidate":
+        return "academic"
+
+    previous_answer = context[-1]["content"]
+
+    if has_explicit_academic_signal(previous_answer):
+        return "academic"
+
+    if re.search(r"\[\d+\]|https?://", previous_answer):
+        return "academic"
+
+    return "contextual_candidate"

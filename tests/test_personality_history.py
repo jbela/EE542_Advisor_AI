@@ -58,7 +58,8 @@ class TestPersonalityHistory(unittest.TestCase):
 
         context = prepare_personality_history(history)
 
-        self.assertEqual(len(context), 2)
+        self.assertEqual(len(context), 1)
+        self.assertEqual(context[0]["role"], "user")
         self.assertNotIn("robotics", str(context))
 
     def test_history_length_bounded(self):
@@ -117,6 +118,57 @@ class TestPersonalityHistory(unittest.TestCase):
             prepare_personality_history(history),
             [history[-1]],
         )
+
+
+    def test_assistant_cannot_restore_forgotten_information(self):
+        history = [
+            {
+                "role": "user",
+                "content": "I'm interested in robotics.",
+            },
+            {
+                "role": "user",
+                "content": "Forget my academic interests.",
+            },
+            {
+                "role": "assistant",
+                "content": "I'll stop using your robotics interest.",
+            },
+            {
+                "role": "user",
+                "content": "I feel overwhelmed.",
+            },
+            {
+                "role": "assistant",
+                "content": "Is robotics causing your stress?",
+            },
+        ]
+
+        context = prepare_personality_history(history)
+
+        self.assertNotIn("robotics", str(context))
+        self.assertEqual(context, [history[3]])
+
+    def test_new_student_information_preserved(self):
+        history = [
+            {
+                "role": "user",
+                "content": "I'm interested in robotics.",
+            },
+            {
+                "role": "user",
+                "content": "Forget my academic interests.",
+            },
+            {
+                "role": "user",
+                "content": "I'm interested in computer vision.",
+            },
+        ]
+
+        context = prepare_personality_history(history)
+
+        self.assertEqual(context, [history[-1]])
+        self.assertNotIn("robotics", str(context))
 
 
 if __name__ == "__main__":

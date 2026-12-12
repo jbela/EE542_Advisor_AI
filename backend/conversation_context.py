@@ -52,6 +52,7 @@ def prepare_personality_history(messages):
 
     history = prepare_conversation_context(messages)
     context = []
+    forget_requested = False
 
     for message in history:
         content = message["content"]
@@ -65,6 +66,10 @@ def prepare_personality_history(messages):
 
         if message["role"] == "user" and normalized in CLEAR_COMMANDS:
             context.clear()
+            forget_requested = True
+            continue
+
+        if forget_requested and message["role"] == "assistant":
             continue
 
         context.append({

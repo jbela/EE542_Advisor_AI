@@ -43,6 +43,9 @@ class GradingFixture:
             ],
         }
         self.reviewed = {
+            "institution_id": "usc",
+            "course_code": "ZZ 123",
+            "term_code": "20263",
             "document_id": "example_20263",
             "source_file_hash": "example-hash",
             "items": [{

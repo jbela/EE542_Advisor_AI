@@ -11,6 +11,7 @@ from backend.student_question import (
     target_course,
 )
 from rag.prerequisite_evaluator import evaluate_corequisites, evaluate_prerequisites
+from rag.institution_documents import resolve_institution_id
 
 
 def format_rule(rule):
@@ -49,16 +50,20 @@ def format_rule(rule):
     return f"at least {required} of (" + ", ".join(parts) + ")"
 
 
-def assess_prerequisite_scenario(question, docs):
-    """Return a structured safe decision or None for ordinary questions.
-
-    Listed corequisites, when the current record has them, are checked too.
-    """
+def assess_prerequisite_scenario(
+    question,
+    docs,
+    institution_id=None,
+):
+    """Return a structured safe decision or None for ordinary questions."""
     if not is_personal_prerequisite(question):
         return None
+
+    institution_id = resolve_institution_id(institution_id)
+
     code = target_course(question)
-    result = _assess_prerequisites(question, code, docs)
-    coreq = assess_corequisites(question, code, docs)
+    result = _assess_prerequisites(question, code, docs, institution_id)
+    coreq = assess_corequisites(question, code, docs, institution_id)
     if coreq is not None:
         result = {
             "answer": result["answer"] + "\n\n" + coreq["answer"],
@@ -67,15 +72,15 @@ def assess_prerequisite_scenario(question, docs):
         }
     elif result["decision_status"] == "none_listed":
         result = {**result, "decision_status": "satisfied"}
-    restriction = restriction_note(code, docs)
+    restriction = restriction_note(code, docs, institution_id)
     if restriction:
         result = {**result, "answer": result["answer"] + "\n\n" + restriction}
     return result
 
 
-def restriction_note(code, docs):
+def restriction_note(code, docs, institution_id=None):
     """Class-level registration restrictions, which prerequisites don't cover."""
-    i, doc = _current_record(code, docs)
+    i, doc = _current_record(code, docs, institution_id)
     if doc is None:
         return None
     only, excluded = [], []
@@ -108,11 +113,13 @@ def combine_statuses(*statuses):
     return "unknown"
 
 
-def _current_record(code, docs):
+def _current_record(code, docs, institution_id=None):
     """The single current-semester exact record for the target course."""
+    institution_id = resolve_institution_id(institution_id)
     matches = [
         (i, doc) for i, doc in enumerate(docs, 1)
         if code and doc.get("course_code") == code
+        and doc.get("institution_id") == institution_id
         and doc.get("retrieval_method") == "exact"
         and not doc.get("historical")
         and str(doc.get("term_code")) == str(doc.get("requested_term"))
@@ -120,13 +127,13 @@ def _current_record(code, docs):
     return matches[0] if len(matches) == 1 else (None, None)
 
 
-def assess_corequisites(question, code, docs):
+def assess_corequisites(question, code, docs, institution_id=None):
     """Check listed corequisites against the student's reported courses.
 
     Returns None when the current record lists no corequisites, so ordinary
     prerequisite answers are unchanged.
     """
-    i, doc = _current_record(code, docs)
+    i, doc = _current_record(code, docs, institution_id)
     if doc is None:
         return None
     rule = doc.get("corequisites_structured")
@@ -164,23 +171,25 @@ def assess_corequisites(question, code, docs):
     return {"answer": line + "\n\n" + rule_line, "decision_status": status}
 
 
-def _assess_prerequisites(question, code, docs):
+def _assess_prerequisites(question, code, docs, institution_id):
     candidates = []
     for i, doc in enumerate(docs, 1):
         verification = doc.get("prerequisite_verification")
         if (
             code and doc.get("course_code") == code
+            and doc.get("institution_id") == institution_id
             and doc.get("retrieval_method") == "exact"
             and not doc.get("historical")
             and str(doc.get("term_code")) == str(doc.get("requested_term"))
             and isinstance(verification, dict)
+            and verification.get("institution_id") == institution_id
             and verification.get("status") == "verified"
             and isinstance(doc.get("prerequisites_structured"), (dict, list))
         ):
             candidates.append((i, doc))
     if len(candidates) != 1:
         return {
-            "answer": "I can't assess your prerequisites from one current, verified rule for a clearly identified target course. Please confirm the course and its requirements with the relevant USC department.",
+            "answer": "I can't assess your prerequisites from one current, verified rule for a clearly identified target course. Please confirm the course and its requirements with the relevant academic department.",
             "decision_status": "unknown",
         }
 
@@ -197,7 +206,7 @@ def _assess_prerequisites(question, code, docs):
     rule = format_rule(doc["prerequisites_structured"])
     if rule is None:
         return {
-            "answer": "The verified prerequisite rule could not be interpreted safely. Please confirm it with the USC department.",
+            "answer": "The verified prerequisite rule could not be interpreted safely. Please confirm it with the relevant academic department.",
             "decision_status": "unknown",
         }
 
@@ -233,7 +242,17 @@ def _assess_prerequisites(question, code, docs):
     }
 
 
-def answer_prerequisite_scenario(question, docs):
+def answer_prerequisite_scenario(
+    question,
+    docs,
+    institution_id=None,
+):
     """Backward-compatible helper for callers expecting an answer string."""
-    result = assess_prerequisite_scenario(question, docs)
+
+    result = assess_prerequisite_scenario(
+        question,
+        docs,
+        institution_id=institution_id,
+    )
+
     return result["answer"] if result else None

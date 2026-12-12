@@ -11,6 +11,7 @@ from html import escape
 from pathlib import Path
 import streamlit as st
 from backend.review_text import clean_review_text
+from config.advisor_profiles import load_profiles, get_profile
 
 ROOT = Path(__file__).resolve().parent
 
@@ -22,11 +23,7 @@ REVIEW_API_URL = os.getenv(
     ).rsplit("/", 1)[0] + "/review-requests",
 )
 
-def load_profiles():
-    return json.loads((ROOT / 'advisor_profiles.json').read_text(encoding='utf-8'))
 
-def get_profile(advisor_id):
-    return next((p for p in load_profiles() if p['id'] == advisor_id), None)
 
 def advisor_avatar(advisor_id, fallback='👤'):
     path = ROOT / 'assets' / 'advisors' / f'{advisor_id}.png'

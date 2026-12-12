@@ -9,6 +9,7 @@ from backend import main
 from rag import export_finetune_dataset as export
 
 DOC = {
+    "institution_id": "usc",
     "id": "20271_EE 535", "title": "EE 535 - Example", "text": "Course: EE 535",
     "url": "https://classes.usc.edu/term/20271/course/EE535", "category": "course",
     "retrieval_method": "exact", "course_code": "EE 535", "term_code": "20271",

@@ -29,6 +29,7 @@ class TestPolicyRouting(unittest.TestCase):
         import sys
         from types import ModuleType
         module = ModuleType("rag.retrieve")
+        module.documents = []
         hits = []
         def mock_retrieve(*args, **kwargs):
             hits.append(kwargs)
@@ -52,7 +53,7 @@ class TestDiscoveryEnrichment(unittest.TestCase):
         with patch.dict(sys.modules, {"rag.discovery_retrieve": module}), \
              patch("rag.advisor_retrieval.lookup_course", return_value={
                  "course_code": "EE 550", "title": "AI Applications", "term_code": "20271",
-                 "prerequisites_display": ["EE 450"], "source_url": "https://example.edu/ee550"
+                 "prerequisites_display": ["EE 450"], "source_url": "https://example.edu/ee550", "institution_id": "usc"
              }):
             result = retrieve_for_advisor("Which courses cover machine learning?")
         self.assertEqual(result[0]["catalog_record"]["prerequisites"], ["EE 450"])
@@ -90,9 +91,9 @@ class TestEvidenceChecks(unittest.TestCase):
 
     def test_history_uses_latest_collected_term(self):
         docs = [
-            {"id": "old", "title": "History", "text": "Fall 2022 listing", "url": "https://example.edu/1",
+            {"institution_id": "usc", "id": "old", "title": "History", "text": "Fall 2022 listing", "url": "https://example.edu/1",
              "category": "course", "retrieval_method": "history", "course_code": "EE 542", "term_code": "20223"},
-            {"id": "new", "title": "History", "text": "Fall 2026 listing", "url": "https://example.edu/2",
+            {"institution_id": "usc", "id": "new", "title": "History", "text": "Fall 2026 listing", "url": "https://example.edu/2",
              "category": "course", "retrieval_method": "history", "course_code": "EE 542", "term_code": "20263"},
         ]
         with patch("backend.main.get_context", return_value=docs), \

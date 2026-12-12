@@ -11,6 +11,11 @@ import faiss
 import numpy as np
 from sentence_transformers import SentenceTransformer
 
+from rag.course_levels import (
+    classify_course_level,
+    requested_course_level,
+)
+
 from rag.build_discovery_index import (
     MODEL_NAME,
     INDEX_DIR,
@@ -112,6 +117,7 @@ def retrieve_discovery(
 
     config = load_institution_config(institution_id)
     institution_id = config["institution_id"]
+    requested_level = requested_course_level(question)
 
     if (
         manifest.get("knowledge_fingerprint")
@@ -160,6 +166,15 @@ def retrieve_discovery(
             if str(document.get("term_code")) != str(term_code):
                 continue
 
+        course_level = classify_course_level(
+            document.get("course_code"),
+            config,
+        )
+
+        if requested_level is not None:
+            if course_level != requested_level:
+                continue
+
         key = (
             document.get("course_code"),
             document.get("term_code")
@@ -172,6 +187,7 @@ def retrieve_discovery(
 
         results.append({
             **document,
+            "course_level": course_level,
             "retrieval_method": "semantic_bge",
         })
 

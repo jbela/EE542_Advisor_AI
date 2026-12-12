@@ -7,12 +7,16 @@ from rag.advisor_retrieval import retrieve_for_advisor
 class TestSyllabusComparison(unittest.TestCase):
 
     def test_comparison_uses_both_syllabi(self):
-        def fake_find_term(course, requested_term=None, max_term=None):
+        def fake_find_term(course, requested_term=None, max_term=None, institution_id=None):
+            self.assertEqual(institution_id, "usc")
             return "20263"
 
         def fake_retrieve(question, **kwargs):
+            self.assertEqual(kwargs["institution_id"], "usc")
             course = kwargs["course_codes"][0]
             return [{
+                "institution_id": "usc",
+                "document_type": "syllabus",
                 "source_type": "syllabus",
                 "course_code": course,
                 "term_code": "20263",

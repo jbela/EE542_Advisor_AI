@@ -56,11 +56,11 @@ class TestConversion(unittest.TestCase):
 
 
 def record(prereqs, restrictions=None):
-    return {"course_code": "EE 501", "title": "EE 501 - Example", "url": "https://classes.usc.edu/",
+    return {"institution_id": "usc", "course_code": "EE 501", "title": "EE 501 - Example", "url": "https://classes.usc.edu/",
             "retrieval_method": "exact", "term_code": "20271", "requested_term": "20271",
             "historical": False, "prerequisites_structured": prereqs,
             "corequisites_structured": None, "restrictions": restrictions,
-            "prerequisite_verification": {"status": "verified"}}
+            "prerequisite_verification": {"status": "verified", "institution_id": "usc"}}
 
 
 class TestEligibility(unittest.TestCase):

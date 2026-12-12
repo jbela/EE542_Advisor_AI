@@ -224,6 +224,25 @@ def review_document(document_id):
     candidates = load_json(candidate_path)
     document = load_json(document_path)
 
+    institution_id = document.get("institution_id")
+
+    if not isinstance(institution_id, str) or not institution_id.strip():
+        raise ValueError(
+            "Syllabus is missing institution metadata."
+        )
+
+    metadata = {
+        "institution_id": institution_id,
+        "course_code": document["course_code"],
+        "term_code": str(document["term_code"]),
+    }
+
+    for key, value in metadata.items():
+        if key in candidates and candidates[key] != value:
+            raise ValueError(
+                f"Candidate metadata mismatch: {key}"
+            )
+
     if (
         candidates.get("document_id") != document.get("id")
         or candidates.get("source_file_hash") != document.get("file_hash")
@@ -238,6 +257,12 @@ def review_document(document_id):
 
     if output_path.exists():
         existing = load_json(output_path)
+
+        for key, value in metadata.items():
+            if key in existing and existing[key] != value:
+                raise ValueError(
+                    f"Existing reviewed metadata mismatch: {key}"
+                )
 
         if (
             existing.get("document_id") != document["id"]
@@ -402,6 +427,7 @@ def review_document(document_id):
         return
 
     reviewed = {
+        **metadata,
         "document_id": document["id"],
         "source_file_hash": document["file_hash"],
         "items": merged_items,

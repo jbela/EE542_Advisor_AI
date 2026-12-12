@@ -41,6 +41,7 @@ class FinalSemesterAnswer(unittest.TestCase):
             ("usc_registration", REG_TEXT, "https://arr.usc.edu/registration-services/"),
         ):
             (raw / f"{source_id}.json").write_text(json.dumps({
+                "institution_id": "usc",
                 "id": source_id, "title": source_id, "url": url,
                 "category": "international", "text": text}), encoding="utf-8")
         self.patch = patch.object(policy_answers, "RAW_DIR", raw)
@@ -89,6 +90,56 @@ class FinalSemesterAnswer(unittest.TestCase):
             "As an F-1 student in my final semester, can I take only two classes?")
         self.assertEqual(len(result["sources"]), 1)
         self.assertNotIn("[2]", result["answer"])
+
+
+    def test_foreign_rcl_source_rejected(self):
+        path = Path(self.tmp.name) / "ois_reduced_course_load.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["institution_id"] = "other"
+        path.write_text(json.dumps(data), encoding="utf-8")
+
+        result = policy_answers.final_semester_answer(
+            "As an F-1 student in my final semester, can I take only two classes?"
+        )
+
+        self.assertIsNone(result)
+
+    def test_missing_rcl_institution_rejected(self):
+        path = Path(self.tmp.name) / "ois_reduced_course_load.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data.pop("institution_id")
+        path.write_text(json.dumps(data), encoding="utf-8")
+
+        result = policy_answers.final_semester_answer(
+            "As an F-1 student in my final semester, can I take only two classes?"
+        )
+
+        self.assertIsNone(result)
+
+    def test_foreign_registration_source_excluded(self):
+        path = Path(self.tmp.name) / "usc_registration.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["institution_id"] = "other"
+        path.write_text(json.dumps(data), encoding="utf-8")
+
+        result = policy_answers.final_semester_answer(
+            "As an F-1 student in my final semester, can I take only two classes?"
+        )
+
+        self.assertIsNotNone(result)
+        self.assertEqual(len(result["sources"]), 1)
+        self.assertNotIn("[2]", result["answer"])
+
+    def test_policy_sources_preserve_institution(self):
+        result = policy_answers.final_semester_answer(
+            "As an F-1 student in my final semester, can I take only two classes?"
+        )
+
+        self.assertIsNotNone(result)
+
+        for source in result["sources"]:
+            self.assertEqual(source["institution_id"], "usc")
+            self.assertEqual(source["document_type"], "policy")
 
 
 class CitationGroups(unittest.TestCase):

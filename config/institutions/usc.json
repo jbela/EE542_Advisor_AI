@@ -28,6 +28,17 @@
     "verify_effective_dates": true,
     "allow_unverified_approvals": false
   },
+  "course_level_ranges": {
+    "undergraduate": {
+      "min": 100,
+      "max": 499
+    },
+    "graduate": {
+      "min": 500,
+      "max": 799
+    }
+  },
+  "default_term": "20271",
   "referral_offices": {
     "international": {
       "name": "USC Office of International Services (OIS)",

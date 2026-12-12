@@ -13,6 +13,10 @@ Advisors without an entry here keep the default assistant voice.
 
 import hashlib
 
+from backend.persona_context import detect_persona_context
+from backend.persona_behaviors import BEHAVIORS
+from backend.persona_style_retrieval import retrieve_style
+
 PERSONAS = {
     "daniel-brooks": {
         # Used when the answer is backed by retrieved sources.
@@ -44,6 +48,67 @@ PERSONAS = {
             ),
         },
     },
+    "jennie-park": {
+        "found": {
+            "openers": (
+                "Of course. Let's work through this together.",
+                "I'm glad you asked. Let's go over the details.",
+                "Let's take a closer look at the information available.",
+                "I'd be happy to help you understand your options.",
+            ),
+            "closers": (
+                "If any part of this is unclear, we can go through it together.",
+                "I'm happy to help you work through the details at your own pace.",
+                "We can work through any remaining questions together.",
+                "If you'd like more clarification, I'm here to help.",
+            ),
+        },
+        "unverified": {
+            "openers": (
+                "I understand that having a clear answer is important.",
+                "Let's look at what we can establish so far.",
+                "I want to make sure you receive accurate guidance.",
+                "Thank you for sharing your question. Here's what I can confirm.",
+            ),
+            "closers": (
+                "We can work through the remaining uncertainty together.",
+                "If you have additional information, I'd be happy to review it with you.",
+                "It's important to clarify these details before making an academic decision.",
+                "I'm happy to help you prepare any questions for your academic advisor.",
+            ),
+        },
+    },
+    "arjun-patel": {
+        "found": {
+            "openers": (
+                "Here's what you need to know.",
+                "Let's focus on the key information.",
+                "Here's the relevant information to help you move forward.",
+                "Let's look at the practical details.",
+            ),
+            "closers": (
+                "Use this information to guide your next decision.",
+                "If you have another question, we can work through it next.",
+                "Keep these details in mind as you plan your next steps.",
+                "Let me know if you'd like to explore your options further.",
+            ),
+        },
+        "unverified": {
+            "openers": (
+                "Here's what we can establish at this point.",
+                "Let's separate what is confirmed from what still needs verification.",
+                "Here's where things currently stand.",
+                "Let's identify what still needs to be clarified.",
+            ),
+            "closers": (
+                "The next step is to resolve the missing information.",
+                "Confirm the remaining details before making your decision.",
+                "If you provide more information, we can narrow down your options.",
+                "Let's establish the missing details before moving forward.",
+            ),
+        },
+    },
+
 }
 
 _UNVERIFIED = {
@@ -65,17 +130,62 @@ def _pick(options, key):
     return options[digest[0] % len(options)]
 
 
-def frame_answer(advisor_id, result, question):
+def _pick_fresh(options, key, recent_answers):
+    unused = tuple(
+        phrase for phrase in options
+        if not any(
+            phrase in answer
+            for answer in recent_answers
+        )
+    )
+
+    return _pick(unused or options, key)
+
+
+def frame_answer(advisor_id, result, question, history=None, memory=None):
     """Return the answer text wrapped in the advisor's opener and closer."""
     answer = result.get("answer")
     persona = get_persona(advisor_id)
     if not persona or not isinstance(answer, str) or not answer:
         return answer
-    unverified = (
-        not result.get("sources")
-        or result.get("decision_status") in _UNVERIFIED
+    context = detect_persona_context(question, result)
+
+    style = BEHAVIORS.get(advisor_id, {}).get(context)
+
+    if style is None:
+        style = persona[
+            "found" if context == "found" else "unverified"
+        ]
+    recent_answers = [
+        message["content"]
+        for message in (history or [])
+        if isinstance(message, dict)
+        and message.get("role") == "assistant"
+        and isinstance(message.get("content"), str)
+    ][-4:]
+
+    retrieved_style = retrieve_style(
+        advisor_id,
+        context,
+        question,
+        recent_answers=recent_answers,
     )
-    style = persona["unverified" if unverified else "found"]
-    opener = _pick(style["openers"], question)
-    closer = _pick(style["closers"], question[::-1])
+
+    if retrieved_style is not None:
+        style = retrieved_style
+
+    opener = _pick_fresh(
+        style["openers"],
+        question,
+        recent_answers,
+    )
+
+    closer = _pick_fresh(
+        style["closers"],
+        question[::-1],
+        recent_answers,
+    )
+
+    if (memory or {}).get("response_preference") == "concise":
+        return f"{opener}\n\n{answer}"
     return f"{opener}\n\n{answer}\n\n{closer}"

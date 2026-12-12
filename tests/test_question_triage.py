@@ -102,7 +102,7 @@ class TestAskResponse(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["answer_source"], "rule")
 
     async def test_routine_answer_is_unchanged(self):
-        docs = [{"id": "x", "title": "EE 562 - Random Processes", "text": "Course: EE 562",
+        docs = [{"institution_id": "usc", "id": "x", "title": "EE 562 - Random Processes", "text": "Course: EE 562",
                  "url": "https://classes.usc.edu/term/20271/course/EE562",
                  "category": "course", "retrieval_method": "exact", "course_code": "EE 562",
                  "term_code": "20271", "requested_term": "20271", "historical": False,

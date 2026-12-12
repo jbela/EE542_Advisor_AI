@@ -167,6 +167,13 @@ def extract_policy_candidates(text, page_number):
 
 
 def extract_candidates(document):
+    institution_id = document.get("institution_id")
+
+    if not isinstance(institution_id, str) or not institution_id.strip():
+        raise ValueError(
+            "Syllabus is missing institution metadata."
+        )
+
     items = []
     policies = []
 
@@ -189,9 +196,10 @@ def extract_candidates(document):
         )
 
     return {
+        "institution_id": institution_id,
         "document_id": document["id"],
         "course_code": document["course_code"],
-        "term_code": document["term_code"],
+        "term_code": str(document["term_code"]),
         "section_label": document.get("section_label"),
         "source_file_hash": document["file_hash"],
         "items": items,

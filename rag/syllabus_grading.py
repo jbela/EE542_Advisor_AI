@@ -7,6 +7,9 @@ not course-specific answers embedded in Python. Source changes invalidate facts.
 import json
 import re
 from pathlib import Path
+from rag.verified_grading_documents import (
+    load_verified_grading_documents,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,37 +25,28 @@ def _phrase(value):
     return re.sub(r"[^a-z0-9]+", " ", str(value).lower()).strip()
 
 
-def lookup_grading_fact(question, course_code, term_code):
+def lookup_grading_fact(
+    question,
+    course_code,
+    term_code,
+    institution_id=None,
+):
     """Return one source-checked grading item, or None when not established."""
     if not WEIGHT_QUESTION.search(question):
         return None
+    loaded = load_verified_grading_documents(
+        course_code,
+        term_code,
+        SYLLABI_DIR,
+        GRADING_DIR,
+        institution_id=institution_id,
+    )
 
-    documents = []
-    for path in SYLLABI_DIR.glob("*.json"):
-        doc = json.loads(path.read_text(encoding="utf-8"))
-        if (
-            doc.get("course_code") == course_code
-            and str(doc.get("term_code")) == str(term_code)
-        ):
-            documents.append(doc)
+    if loaded is None:
+        return None
 
-    # Do not silently select a section when more than one syllabus is present.
-    if len(documents) != 1:
-        return None
-    doc = documents[0]
-    document_id = doc.get("id", "")
-    if not re.fullmatch(r"[A-Za-z0-9_-]+", document_id):
-        return None
-    fact_path = GRADING_DIR / f"{document_id}.json"
-    if not fact_path.is_file():
-        return None
-    reviewed = json.loads(fact_path.read_text(encoding="utf-8"))
-    if (
-        reviewed.get("document_id") != document_id
-        or reviewed.get("source_file_hash") != doc.get("file_hash")
-        or not doc.get("file_hash")
-    ):
-        return None
+    doc, reviewed = loaded
+    document_id = doc["id"]
 
     question_words = f" {_phrase(question)} "
     matches = []
@@ -123,6 +117,9 @@ def lookup_grading_fact(question, course_code, term_code):
         ):
             continue
         matches.append({
+            "institution_id": doc["institution_id"],
+            "document_type": "syllabus",
+            "instructor": doc.get("instructor"),
             "chunk_id": f"{document_id}_grading_{index}",
             "document_id": document_id,
             "title": doc["title"],

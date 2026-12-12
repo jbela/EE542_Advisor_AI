@@ -31,6 +31,7 @@ class FakeClient:
 class TestUnifiedAPI(unittest.IsolatedAsyncioTestCase):
     async def test_historical_source_reaches_llm_and_response(self):
         evidence = [{
+            "institution_id": "usc",
             "id": "20263_EE 542", "title": "EE 542 - Example",
             "text": "NOTICE: Historical term 20263. Prerequisites: EE 450",
             "url": "https://example.edu", "category": "course",
@@ -61,6 +62,7 @@ class TestUnifiedAPI(unittest.IsolatedAsyncioTestCase):
         from backend.rag_service import get_context
 
         fake_results = [{
+            "institution_id": "usc",
             "retrieval_method": "semantic_bge",
             "course_code": "EE 547",
             "title": "EE 547 - Applied and Cloud Computing",
@@ -112,6 +114,7 @@ class TestUnifiedAPI(unittest.IsolatedAsyncioTestCase):
         ]
 
         fake_context = [{
+            "institution_id": "usc",
             "id": "catalog_20271",
             "title": "EE course catalog - Spring 2027",
             "text": "Collected EE course catalog for Spring 2027: 82 courses.",

@@ -12,13 +12,17 @@ EITHER = {"operator": "OR", "courses": ["EE 503", "EE 510"], "required_courses":
 
 def record(coreqs, prereqs=None, verified=False, historical=False):
     return {
+        "institution_id": "usc",
         "id": "20271_EE 535", "title": "EE 535 - Example", "text": "Course: EE 535",
         "url": "https://classes.usc.edu/term/20271/course/EE535",
         "category": "course", "retrieval_method": "exact", "course_code": "EE 535",
         "term_code": "20261" if historical else "20271", "requested_term": "20271",
         "historical": historical, "corequisites_structured": coreqs,
         "prerequisites_structured": prereqs,
-        "prerequisite_verification": {"status": "verified"} if verified else None,
+        "prerequisite_verification": {
+            "status": "verified",
+            "institution_id": "usc",
+        } if verified else None,
     }
 
 

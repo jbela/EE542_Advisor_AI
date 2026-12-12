@@ -12,7 +12,7 @@ SYLLABI_DIR = ROOT / "data" / "processed" / "syllabi"
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 
 # Increase this when changing chunking or indexed text formatting.
-INDEX_SCHEMA_VERSION = "3"
+INDEX_SCHEMA_VERSION = "4"
 
 
 def hash_json(value):
@@ -58,6 +58,8 @@ def calculate_fingerprint(
             "category": data.get("category"),
             "academic_level": data.get("academic_level"),
             "department": data.get("department"),
+            "catalogue_year": data.get("catalogue_year"),
+            "degree_program": data.get("degree_program"),
             "effective_date": data.get("effective_date"),
             "published_date": data.get("published_date"),
             "content_hash": hash_json(data["text"]),

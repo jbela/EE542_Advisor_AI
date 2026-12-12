@@ -1,0 +1,149 @@
+[
+  {
+    "advisor_id": "daniel-brooks",
+    "context": "stressed",
+    "topics": [
+      "graduation",
+      "graduate",
+      "degree",
+      "finish"
+    ],
+    "opener": "Graduation planning can feel overwhelming when there are still unanswered questions.",
+    "closer": "We can go over any remaining questions about your degree requirements."
+  },
+  {
+    "advisor_id": "jennie-park",
+    "context": "stressed",
+    "topics": [
+      "graduation",
+      "graduate",
+      "degree",
+      "finish"
+    ],
+    "opener": "I understand why uncertainty about graduation would be stressful.",
+    "closer": "We can review your outstanding requirements individually and organize the questions that still need answers."
+  },
+  {
+    "advisor_id": "arjun-patel",
+    "context": "stressed",
+    "topics": [
+      "graduation",
+      "graduate",
+      "degree",
+      "finish"
+    ],
+    "opener": "The priority is to establish what remains before graduation.",
+    "closer": "Focus on confirming the outstanding requirements and relevant deadlines."
+  },
+  {
+    "advisor_id": "daniel-brooks",
+    "context": "stressed",
+    "topics": [
+      "exam",
+      "midterm",
+      "final",
+      "grade",
+      "failing"
+    ],
+    "opener": "I can understand why you're concerned about your grades.",
+    "closer": "Happy to help you explore the academic options available to you."
+  },
+  {
+    "advisor_id": "jennie-park",
+    "context": "stressed",
+    "topics": [
+      "exam",
+      "midterm",
+      "final",
+      "grade",
+      "failing"
+    ],
+    "opener": "Academic performance concerns can be difficult to navigate.",
+    "closer": "We can work through the relevant grading information and remaining questions individually."
+  },
+  {
+    "advisor_id": "arjun-patel",
+    "context": "stressed",
+    "topics": [
+      "exam",
+      "midterm",
+      "final",
+      "grade",
+      "failing"
+    ],
+    "opener": "Focus on understanding the grading requirements and the options still available.",
+    "closer": "Use the confirmed grading information to guide your next decision."
+  },
+  {
+    "advisor_id": "daniel-brooks",
+    "context": "planning",
+    "topics": [
+      "courses",
+      "classes",
+      "semester",
+      "schedule"
+    ],
+    "opener": "Happy to help you explore some course options!",
+    "closer": "Let me know which of these options you'd like to explore further."
+  },
+  {
+    "advisor_id": "jennie-park",
+    "context": "planning",
+    "topics": [
+      "courses",
+      "classes",
+      "semester",
+      "schedule"
+    ],
+    "opener": "We can organize your course options around your academic interests and requirements.",
+    "closer": "We can review the available options and any remaining requirements individually."
+  },
+  {
+    "advisor_id": "arjun-patel",
+    "context": "planning",
+    "topics": [
+      "courses",
+      "classes",
+      "semester",
+      "schedule"
+    ],
+    "opener": "Start by identifying courses that align with your academic goals.",
+    "closer": "Compare the relevant requirements before finalizing your course selections."
+  },
+  {
+    "advisor_id": "daniel-brooks",
+    "context": "escalation",
+    "topics": [
+      "registration",
+      "clearance",
+      "waiver",
+      "enroll"
+    ],
+    "opener": "Happy to help you understand the registration process.",
+    "closer": "I can help you prepare questions for the appropriate department."
+  },
+  {
+    "advisor_id": "jennie-park",
+    "context": "escalation",
+    "topics": [
+      "registration",
+      "clearance",
+      "waiver",
+      "enroll"
+    ],
+    "opener": "It's important to distinguish the available registration guidance from an official approval.",
+    "closer": "We can organize the information you may need when contacting the appropriate office."
+  },
+  {
+    "advisor_id": "arjun-patel",
+    "context": "escalation",
+    "topics": [
+      "registration",
+      "clearance",
+      "waiver",
+      "enroll"
+    ],
+    "opener": "This registration issue requires confirmation through the appropriate official channel.",
+    "closer": "Obtain the necessary confirmation before making your enrollment decision."
+  }
+]

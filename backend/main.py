@@ -28,10 +28,22 @@ from backend.answer_quality import (
 )
 from backend.prompts import RETRY as RETRY_PROMPT, system_prompt
 from backend.academic_tools import TOOL_SPECS, run_tool, tool_source
-from backend.advisor_personas import frame_answer
+from backend.advisor_personas import (
+    frame_answer,
+    frame_academic_answer,
+)
 from backend.persona_identity import answer_identity_question
 from backend.student_memory import extract_student_memory
 from backend.persona_conversation import answer_conversation_message
+from backend.conversation_intent import (
+    classify_conversation_intent,
+    classify_contextual_intent,
+)
+from backend.personality_service import generate_behavioral_conversation
+from backend.personality_fallback import (
+    safety_response,
+    CLARIFICATION_RESPONSE,
+)
 from backend.contextual_query import contextualize_query
 from backend.advisor_personas import get_persona
 from backend.question_triage import classify_question, referral_text
@@ -74,6 +86,7 @@ RETRY_NUM_PREDICT = int(os.getenv("OLLAMA_RETRY_NUM_PREDICT", "280"))
 LLM_TIMEOUT = httpx.Timeout(float(os.getenv("OLLAMA_TIMEOUT", "180")), connect=10.0)
 # Offer the academic rule checks to the LLM as tools (Ollama function calling).
 LLM_TOOLS = os.getenv("TG_LLM_TOOLS", "0") == "1"
+PERSONALITY_V2 = os.getenv("TG_PERSONALITY_V2", "0") == "1"
 MAX_TOOL_CALLS = 3
 
 log = logging.getLogger("trojan_guide")
@@ -238,8 +251,41 @@ def _response_sources(docs):
     ]
 
 
+def _conversation_response(answer, decision_status, answer_source="rule"):
+    return {
+        "answer": answer,
+        "sources": [],
+        "status": "ok",
+        "decision_status": decision_status,
+        "answer_source": answer_source,
+        "category": (
+            "specialist_referral"
+            if decision_status == "safety_support"
+            else "routine"
+        ),
+        "category_reason": (
+            "Student safety concern."
+            if decision_status == "safety_support"
+            else "Student context or conversational interaction."
+        ),
+        "referrals": [],
+        "invalid_citations": [],
+        "citations_required": False,
+        "missing_citations": False,
+        "cited_source_count": 0,
+    }
+
+
 @app.post("/ask")
 async def ask(data: Question):
+    intent = classify_conversation_intent(data.question)
+
+    if intent == "safety":
+        return _conversation_response(
+            safety_response(),
+            "safety_support",
+        )
+
     if not data.include_demo_updates:
         identity_answer = answer_identity_question(
             data.advisor_id,
@@ -285,6 +331,61 @@ async def ask(data: Question):
             history=history,
         )
 
+        if PERSONALITY_V2:
+            intent = classify_contextual_intent(
+                data.question,
+                history,
+            )
+
+            if intent == "academic":
+                conversation_answer = None
+
+        if PERSONALITY_V2 and intent in (
+            "conversation_candidate",
+            "contextual_candidate",
+        ):
+            generated = await generate_behavioral_conversation(
+                data.advisor_id,
+                data.question,
+                _ollama_chat,
+                memory=memory,
+                history=history,
+            )
+
+            if generated is not None:
+                generated_intent = generated["intent"]
+
+                if generated_intent == "safety":
+                    return _conversation_response(
+                        safety_response(),
+                        "safety_support",
+                    )
+
+                if generated_intent == "conversation":
+                    return _conversation_response(
+                        generated["answer"],
+                        "conversation_acknowledgment",
+                        answer_source="llm",
+                    )
+
+                if (
+                    generated_intent == "uncertain"
+                    and intent == "contextual_candidate"
+                ):
+                    return _conversation_response(
+                        CLARIFICATION_RESPONSE,
+                        "student_context_required",
+                    )
+
+                if generated_intent in ("academic", "uncertain"):
+                    conversation_answer = None
+
+            elif intent == "contextual_candidate":
+                return _conversation_response(
+                    CLARIFICATION_RESPONSE,
+                    "student_context_required",
+                )
+
         if conversation_answer is not None:
             return {
                 "answer": conversation_answer,
@@ -328,7 +429,13 @@ async def ask(data: Question):
     if note and isinstance(result.get("answer"), str):
         result["answer"] = result["answer"].rstrip() + "\n\n" + note
     # The advisor's voice wraps the answer; the answer body is never changed.
-    result["answer"] = frame_answer(
+    framing = (
+        frame_academic_answer
+        if PERSONALITY_V2
+        else frame_answer
+    )
+
+    result["answer"] = framing(
         data.advisor_id,
         result,
         data.question,

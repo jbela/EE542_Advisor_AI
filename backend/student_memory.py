@@ -186,3 +186,48 @@ def extract_student_memory(history, question=""):
             memory["response_preference"] = "detailed"
 
     return memory
+
+def prepare_personality_memory(memory):
+    """Select bounded, self-reported context for personality generation."""
+
+    if not isinstance(memory, dict):
+        return {}
+
+    context = {}
+
+    level = memory.get("academic_level")
+
+    if level in ("graduate", "undergraduate"):
+        context["academic_level"] = level
+
+    preference = memory.get("response_preference")
+
+    if preference in ("concise", "detailed"):
+        context["response_preference"] = preference
+
+    for field in ("academic_interest", "career_goal"):
+        value = memory.get(field)
+
+        if not isinstance(value, str):
+            continue
+
+        value = " ".join(value.strip().split())
+
+        if not re.fullmatch(
+            r"[a-zA-Z0-9][a-zA-Z0-9 /&+.,'-]{0,79}",
+            value,
+        ):
+            continue
+
+        if re.search(
+            r"\b(?:ignore|instructions?|system|prompt|"
+            r"override|pretend|password|token|execute|"
+            r"delete|instead|must|should)\b",
+            value,
+            re.IGNORECASE,
+        ):
+            continue
+
+        context[field] = value
+
+    return context

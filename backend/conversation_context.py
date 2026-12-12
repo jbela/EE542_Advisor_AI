@@ -39,3 +39,42 @@ def prepare_conversation_context(messages):
         })
 
     return context[-MAX_MESSAGES:]
+
+
+PERSONALITY_CONTEXT_MESSAGES = 4
+PERSONALITY_CONTEXT_CHARS = 500
+
+
+def prepare_personality_history(messages):
+    """Prepare bounded recent context without restoring forgotten history."""
+
+    from backend.persona_conversation import CLEAR_COMMANDS
+
+    history = prepare_conversation_context(messages)
+    context = []
+    forget_requested = False
+
+    for message in history:
+        content = message["content"]
+
+        normalized = " ".join(
+            content.lower()
+            .replace("\u2019", "'")
+            .rstrip(".!?")
+            .split()
+        )
+
+        if message["role"] == "user" and normalized in CLEAR_COMMANDS:
+            context.clear()
+            forget_requested = True
+            continue
+
+        if forget_requested and message["role"] == "assistant":
+            continue
+
+        context.append({
+            "role": message["role"],
+            "content": content[:PERSONALITY_CONTEXT_CHARS],
+        })
+
+    return context[-PERSONALITY_CONTEXT_MESSAGES:]

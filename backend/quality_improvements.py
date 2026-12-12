@@ -2,6 +2,7 @@
 import re
 
 from backend.rag_service import format_term
+from rag.course_relevance import topic_relevance
 
 _STOP = set('which what where when how can do does is are the a an i me my we to for of in on with about and or class classes course courses ee usc interested interest learn study cover covers explore explores teach teaches related recommend recommendations some available best should take there their them they need prerequisite prerequisites prereq prereqs requirements required'.split())
 _PREREQ_Q = re.compile(r'\b(?:prereq(?:uisite)?s?|pre-reqs?|requirements?|what do i need)\b', re.I)
@@ -79,13 +80,20 @@ def course_discovery_answer(question, docs, limit=5):
         # An available, topic-relevant description is required. Never infer
         # relevance from BGE rank or course title alone.
         title = doc.get('title') or code
-        content = f'{title} {desc}'.lower()
-        matched = {t for t in terms if re.search(r'\b' + re.escape(t) + r'\b', content)}
-        if not matched:
+        relevance = topic_relevance(
+            question,
+            title,
+            desc,
+        )
+
+        if relevance <= 0:
             continue
+
         seen.add(code)
-        # Keep input retrieval order for equal coverage; reward broader match.
-        options.append((len(matched), i, code, title, desc, doc))
+
+        options.append(
+            (relevance, i, code, title, desc, doc)
+        )
     options.sort(key=lambda x: (-x[0], x[1]))
     if not options:
         return None

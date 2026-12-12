@@ -11,6 +11,7 @@ from backend.student_question import (
     target_course,
 )
 from rag.prerequisite_evaluator import evaluate_prerequisites
+from rag.institution_documents import resolve_institution_id
 
 
 def format_rule(rule):
@@ -45,27 +46,36 @@ def format_rule(rule):
     return f"at least {required} of (" + ", ".join(parts) + ")"
 
 
-def assess_prerequisite_scenario(question, docs):
+def assess_prerequisite_scenario(
+    question,
+    docs,
+    institution_id=None,
+):
     """Return a structured safe decision or None for ordinary questions."""
     if not is_personal_prerequisite(question):
         return None
+
+    institution_id = resolve_institution_id(institution_id)
+
     code = target_course(question)
     candidates = []
     for i, doc in enumerate(docs, 1):
         verification = doc.get("prerequisite_verification")
         if (
             code and doc.get("course_code") == code
+            and doc.get("institution_id") == institution_id
             and doc.get("retrieval_method") == "exact"
             and not doc.get("historical")
             and str(doc.get("term_code")) == str(doc.get("requested_term"))
             and isinstance(verification, dict)
+            and verification.get("institution_id") == institution_id
             and verification.get("status") == "verified"
             and isinstance(doc.get("prerequisites_structured"), dict)
         ):
             candidates.append((i, doc))
     if len(candidates) != 1:
         return {
-            "answer": "I can't assess your prerequisites from one current, verified rule for a clearly identified target course. Please confirm the course and its requirements with the relevant USC department.",
+            "answer": "I can't assess your prerequisites from one current, verified rule for a clearly identified target course. Please confirm the course and its requirements with the relevant academic department.",
             "decision_status": "unknown",
         }
 
@@ -74,7 +84,7 @@ def assess_prerequisite_scenario(question, docs):
     rule = format_rule(doc["prerequisites_structured"])
     if rule is None:
         return {
-            "answer": "The verified prerequisite rule could not be interpreted safely. Please confirm it with the USC department.",
+            "answer": "The verified prerequisite rule could not be interpreted safely. Please confirm it with the relevant academic department.",
             "decision_status": "unknown",
         }
 
@@ -110,7 +120,17 @@ def assess_prerequisite_scenario(question, docs):
     }
 
 
-def answer_prerequisite_scenario(question, docs):
+def answer_prerequisite_scenario(
+    question,
+    docs,
+    institution_id=None,
+):
     """Backward-compatible helper for callers expecting an answer string."""
-    result = assess_prerequisite_scenario(question, docs)
+
+    result = assess_prerequisite_scenario(
+        question,
+        docs,
+        institution_id=institution_id,
+    )
+
     return result["answer"] if result else None

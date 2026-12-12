@@ -23,6 +23,7 @@ class TestPrerequisiteAPI(unittest.TestCase):
         }
 
         self.docs = [{
+            "institution_id": "usc",
             "id": "20271_EE 562",
             "title": "EE 562 - Random Processes in Engineering",
             "text": "Verified prerequisite information",
@@ -35,6 +36,7 @@ class TestPrerequisiteAPI(unittest.TestCase):
             "retrieval_method": "exact",
             "prerequisites_structured": self.requirements,
             "prerequisite_verification": {
+                "institution_id": "usc",
                 "status": "verified",
                 "source_url": "https://classes.usc.edu/term/20271/course/EE562",
             },

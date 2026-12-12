@@ -101,20 +101,8 @@ def collect_source(source):
                 "title",
                 "url",
                 "category",
-            )
-        )
-
-        if content_unchanged and metadata_unchanged:
-            print("No changes detected.")
-            return False
-
-        metadata_unchanged = all(
-            old_data.get(key) == source.get(key)
-            for key in (
-                "institution_id",
-                "title",
-                "url",
-                "category",
+                "catalogue_year",
+                "degree_program",
             )
         )
 
@@ -144,6 +132,8 @@ def collect_source(source):
         "title": source["title"],
         "url": source["url"],
         "category": source["category"],
+        "catalogue_year": source.get("catalogue_year"),
+        "degree_program": source.get("degree_program"),
         "retrieved_at": datetime.now(
             timezone.utc
         ).isoformat(),

@@ -6,6 +6,16 @@
     "undergraduate",
     "graduate"
   ],
+  "course_level_ranges": {
+    "undergraduate": {
+      "min": 100,
+      "max": 499
+    },
+    "graduate": {
+      "min": 500,
+      "max": 799
+    }
+  },
   "departments": [
     {
       "id": "ece",
@@ -27,5 +37,6 @@
     "verify_policy_scope": true,
     "verify_effective_dates": true,
     "allow_unverified_approvals": false
-  }
+  },
+  "default_term": "20271"
 }

@@ -26,6 +26,7 @@ class TestSyllabusFactReview(unittest.TestCase):
             directory.mkdir()
 
         self.document = {
+            "institution_id": "usc",
             "id": "syllabus_zz123_20263_test",
             "course_code": "ZZ 123",
             "term_code": "20263",
@@ -47,6 +48,9 @@ class TestSyllabusFactReview(unittest.TestCase):
         }
 
         self.candidate_data = {
+            "institution_id": self.document["institution_id"],
+            "course_code": self.document["course_code"],
+            "term_code": self.document["term_code"],
             "document_id": self.document["id"],
             "source_file_hash": "test-hash",
             "items": [self.candidate],
@@ -129,6 +133,9 @@ class TestSyllabusFactReview(unittest.TestCase):
         )
 
         existing = {
+            "institution_id": self.document["institution_id"],
+            "course_code": self.document["course_code"],
+            "term_code": self.document["term_code"],
             "document_id": self.document["id"],
             "source_file_hash": self.document["file_hash"],
             "items": [{
@@ -175,6 +182,9 @@ class TestSyllabusFactReview(unittest.TestCase):
         )
 
         self.assertEqual(len(data["items"]), 1)
+        self.assertEqual(data["institution_id"], "usc")
+        self.assertEqual(data["course_code"], "ZZ 123")
+        self.assertEqual(data["term_code"], "20263")
         self.assertEqual(
             data["items"][0]["weight_percent"],
             20,
@@ -211,6 +221,9 @@ class TestSyllabusFactReview(unittest.TestCase):
         )
 
         existing = {
+            "institution_id": self.document["institution_id"],
+            "course_code": self.document["course_code"],
+            "term_code": self.document["term_code"],
             "document_id": self.document["id"],
             "source_file_hash": self.document["file_hash"],
             "items": [{
@@ -260,6 +273,9 @@ class TestSyllabusFactReview(unittest.TestCase):
         )
 
         existing = {
+            "institution_id": self.document["institution_id"],
+            "course_code": self.document["course_code"],
+            "term_code": self.document["term_code"],
             "document_id": self.document["id"],
             "source_file_hash": self.document["file_hash"],
             "items": [{
@@ -300,6 +316,9 @@ class TestSyllabusFactReview(unittest.TestCase):
         )
 
         existing = {
+            "institution_id": self.document["institution_id"],
+            "course_code": self.document["course_code"],
+            "term_code": self.document["term_code"],
             "document_id": self.document["id"],
             "source_file_hash": self.document["file_hash"],
             "items": [{
@@ -336,6 +355,9 @@ class TestSyllabusFactReview(unittest.TestCase):
         )
 
         existing = {
+            "institution_id": self.document["institution_id"],
+            "course_code": self.document["course_code"],
+            "term_code": self.document["term_code"],
             "document_id": self.document["id"],
             "source_file_hash": self.document["file_hash"],
             "items": [{
@@ -440,6 +462,9 @@ class TestSyllabusFactReview(unittest.TestCase):
         )
 
         existing = {
+            "institution_id": self.document["institution_id"],
+            "course_code": self.document["course_code"],
+            "term_code": self.document["term_code"],
             "document_id": self.document["id"],
             "source_file_hash": self.document["file_hash"],
             "items": [{
@@ -517,6 +542,9 @@ class TestSyllabusFactReview(unittest.TestCase):
         )
 
         existing = {
+            "institution_id": self.document["institution_id"],
+            "course_code": self.document["course_code"],
+            "term_code": self.document["term_code"],
             "document_id": self.document["id"],
             "source_file_hash": self.document["file_hash"],
             "items": [],
@@ -582,6 +610,9 @@ class TestSyllabusFactReview(unittest.TestCase):
         )
 
         existing = {
+            "institution_id": self.document["institution_id"],
+            "course_code": self.document["course_code"],
+            "term_code": self.document["term_code"],
             "document_id": self.document["id"],
             "source_file_hash": self.document["file_hash"],
             "items": [],
@@ -623,6 +654,71 @@ class TestSyllabusFactReview(unittest.TestCase):
                 "syllabus_zz123_20263_test"
             )
 
+        self.assertEqual(output.read_bytes(), original)
+
+    def test_candidate_institution_mismatch_rejected(self):
+        self.candidate_data["institution_id"] = "another_university"
+
+        path = (
+            self.candidates
+            / "syllabus_zz123_20263_test.json"
+        )
+
+        path.write_text(
+            json.dumps(self.candidate_data),
+            encoding="utf-8",
+        )
+
+        with patch("builtins.input") as user_input:
+            with self.assertRaises(ValueError):
+                review.review_document(self.document["id"])
+
+        user_input.assert_not_called()
+
+    def test_missing_syllabus_institution_rejected(self):
+        self.document.pop("institution_id")
+
+        path = self.docs / "zz123_20263_test.json"
+
+        path.write_text(
+            json.dumps(self.document),
+            encoding="utf-8",
+        )
+
+        with patch("builtins.input") as user_input:
+            with self.assertRaises(ValueError):
+                review.review_document(self.document["id"])
+
+        user_input.assert_not_called()
+
+    def test_existing_institution_mismatch_rejected(self):
+        output = (
+            self.reviewed
+            / "syllabus_zz123_20263_test.json"
+        )
+
+        existing = {
+            "institution_id": "another_university",
+            "course_code": self.document["course_code"],
+            "term_code": self.document["term_code"],
+            "document_id": self.document["id"],
+            "source_file_hash": self.document["file_hash"],
+            "items": [],
+            "policies": [],
+        }
+
+        output.write_text(
+            json.dumps(existing),
+            encoding="utf-8",
+        )
+
+        original = output.read_bytes()
+
+        with patch("builtins.input") as user_input:
+            with self.assertRaises(ValueError):
+                review.review_document(self.document["id"])
+
+        user_input.assert_not_called()
         self.assertEqual(output.read_bytes(), original)
 
 if __name__ == "__main__":

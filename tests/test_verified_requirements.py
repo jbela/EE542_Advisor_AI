@@ -14,6 +14,7 @@ class TestVerifiedRequirements(unittest.TestCase):
             directory = Path(temp)
 
             data = {
+                "institution_id": "usc",
                 "term_code": "20271",
                 "courses": {
                     "EE 597": {
@@ -40,6 +41,7 @@ class TestVerifiedRequirements(unittest.TestCase):
                 directory
             ):
                 course = {
+                    "institution_id": "usc",
                     "course_code": "EE 597",
                     "prerequisites_display": {
                         "operator": "UNVERIFIED",
@@ -68,6 +70,7 @@ class TestVerifiedRequirements(unittest.TestCase):
 
     def test_other_semester_not_overridden(self):
         course = {
+            "institution_id": "usc",
             "course_code": "EE 597",
             "prerequisites_display": {
                 "operator": "UNVERIFIED",
@@ -97,11 +100,13 @@ class TestVerifiedRequirements(unittest.TestCase):
             "term_code": "20271",
             "courses": [
                 {
+                    "institution_id": "usc",
                     "course_code": "EE 562",
                     "title": "Random Processes in Engineering",
                     "prerequisites_display": None,
                 },
                 {
+                    "institution_id": "usc",
                     "course_code": "EE 597",
                     "title": "Wireless Networks",
                     "prerequisites_display": None,

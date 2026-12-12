@@ -215,6 +215,8 @@ def load_policy_documents():
                 "document_type": metadata["document_type"],
                 "academic_level": metadata["academic_level"],
                 "department": metadata["department"],
+                "catalogue_year": data.get("catalogue_year"),
+                "degree_program": data.get("degree_program"),
                 "effective_date": metadata["effective_date"],
                 "published_date": metadata["published_date"],
                 "content_hash": metadata["content_hash"],
@@ -259,9 +261,24 @@ def load_course_documents():
         count = 0
 
         for course in dataset["courses"]:
+            if course.get("institution_id", institution_id) != institution_id:
+                raise ValueError(
+                    f"Course institution mismatch: {file.name}"
+                )
+
+            if str(course.get("term_code", term_code)) != term_code:
+                raise ValueError(
+                    f"Course term mismatch: {file.name}"
+                )
+
             course = apply_verified_requirements(
-                course,
-                term_code
+                {
+                    **course,
+                    "institution_id": institution_id,
+                    "term_code": term_code,
+                },
+                term_code,
+                institution_id=institution_id,
             )
             course_code = course.get("course_code")
             title = course.get("title")

@@ -4,9 +4,16 @@ Retrieval algorithms live in course_lookup.py and retrieve.py.  The backend
 should use retrieve_for_advisor() instead of deciding routes independently.
 """
 import re
+
 from rag.course_lookup import get_term_collection_status
 from rag.syllabus_lookup import find_syllabus_term
 from rag.syllabus_grading import lookup_grading_fact
+from rag.academic_intent import is_degree_policy
+from rag.student_question import has_personal_prerequisite_intent
+from rag.institution_documents import (
+    resolve_institution_id,
+    load_institution_document,
+)
 
 from rag.course_lookup import (
     extract_course_codes,
@@ -16,7 +23,8 @@ from rag.course_lookup import (
     COURSES_DIR,
 )
 
-DEFAULT_TERM = "20271"
+
+from config.institution_context import get_default_term
 
 SYLLABUS_CONTENT_PATTERN = re.compile(
     r"\b("
@@ -96,13 +104,16 @@ EXACT_LOOKUP_PATTERN = re.compile(
 
 # Prefer policies for university-wide questions that are not about a named course.
 POLICY_PATTERN = re.compile(
-    r"\b(policy|policies|visa|immigration|ois|international student|"
+    r"\b(policy|policies|visa|immigration|ois|international students?|"
     r"registration|register|d[- ]?clearance|waiver|exception|"
     r"degree requirements?|graduation requirements?|academic standing|"
     r"leave of absence|reduced course load|deadline|tuition|"
     r"transfer credit|transfer course|course substitution|"
     r"substitute|substitution|equivalency|equivalent course|"
-    r"academic calendar|student services)\b",
+    r"academic calendar|student services|"
+    r"degree progress|degree audit|graduation progress|"
+    r"academic accommodations?|disability accommodations?|"
+    r"accessibility|student status|f-?1|j-?1)\b",
     re.IGNORECASE,
 )
 
@@ -200,6 +211,9 @@ def choose_retrieval_method(question):
 
     codes = extract_course_codes(question)
 
+    if is_degree_policy(question):
+        return "policy"
+
     # Route procedural policies first, including named-course D-Clearance.
     # 'What are the prerequisites for EE 597?' remains an exact lookup.
     if POLICY_PROCEDURE_PATTERN.search(question):
@@ -222,6 +236,9 @@ def choose_retrieval_method(question):
 
     if codes:
         q = question.lower()
+
+        if has_personal_prerequisite_intent(question):
+            return "exact"
 
         if (
             ("last known" in q or "last available" in q)
@@ -285,7 +302,21 @@ def choose_retrieval_method(question):
         return "course"
 
 
-def _course_evidence(course, requested_term, method="exact"):
+def _course_evidence(
+    course,
+    requested_term,
+    method="exact",
+    institution_id=None,
+):
+    institution_id = resolve_institution_id(institution_id)
+
+    if course.get("institution_id") != institution_id:
+        raise ValueError("Course evidence institution mismatch.")
+
+    status = get_term_collection_status(
+        requested_term,
+        institution_id=institution_id,
+    )
     return {
         "retrieval_method": method,
         "course_code": course.get("course_code"),
@@ -294,8 +325,8 @@ def _course_evidence(course, requested_term, method="exact"):
         "requested_term": str(requested_term),
         "historical": str(course.get("term_code")) != str(requested_term),
         "requested_term_checked": (
-            COURSES_DIR / f"ee_{requested_term}.json"
-        ).is_file(),
+            status["status"] == "collected"
+        ),
         "description": course.get("description"),
         "prerequisites": course.get("prerequisites_display"),
         "corequisites": course.get("corequisites_display"),
@@ -306,18 +337,58 @@ def _course_evidence(course, requested_term, method="exact"):
         "prerequisite_verification": course.get("prerequisite_verification"),
         "sections": course.get("sections"),
         "collected_at": course.get("collected_at"),
+        "institution_id": course["institution_id"],
+        "document_type": "course",
+        "document_id": course.get("document_id"),
     }
 
-def _availability_evidence(code, term_code):
-    checked = (COURSES_DIR / f"ee_{term_code}.json").is_file()
-    course = lookup_course(code, term_code) if checked else None
+
+def _availability_evidence(
+    code,
+    term_code,
+    institution_id=None,
+):
+    institution_id = resolve_institution_id(institution_id)
+
+    status = get_term_collection_status(
+        term_code,
+        institution_id=institution_id,
+    )
+
+    checked = status["status"] == "collected"
+
+    course = (
+        lookup_course(
+            code,
+            term_code,
+            institution_id=institution_id,
+        )
+        if checked else None
+    )
 
     if course:
-        result = _course_evidence(course, term_code, "availability")
+        result = _course_evidence(
+            course,
+            term_code,
+            "availability",
+            institution_id=institution_id,
+        )
+
         result["availability_status"] = "listed"
+
         return result
 
+    source_url = None
+
+    if checked and institution_id == "usc":
+        source_url = (
+            f"https://classes.usc.edu/term/{term_code}/"
+            "catalogue/school/ENGV/program/EE"
+        )
+
     return {
+        "institution_id": institution_id,
+        "document_type": "course",
         "retrieval_method": "availability",
         "course_code": code,
         "term_code": str(term_code),
@@ -327,21 +398,34 @@ def _availability_evidence(code, term_code):
         "availability_status": (
             "not_listed" if checked else "term_not_collected"
         ),
-        "source_url": (
-            f"https://classes.usc.edu/term/{term_code}/"
-            "catalogue/school/ENGV/program/EE"
-        ),
+        "source_url": source_url,
     }
 
-def _history_evidence(code, term_code):
-    offerings = find_course_offerings(code, max_term=term_code)
+
+def _history_evidence(
+    code,
+    term_code,
+    institution_id=None,
+):
+    institution_id = resolve_institution_id(institution_id)
+
+    offerings = find_course_offerings(
+        code,
+        max_term=term_code,
+        institution_id=institution_id,
+    )
 
     if not offerings:
         return []
 
     return [
         {
-            **_course_evidence(course, term_code, "history"),
+            **_course_evidence(
+                course,
+                term_code,
+                "history",
+                institution_id=institution_id,
+            ),
             "available_terms": [
                 item["term_code"] for item in offerings
             ],
@@ -349,7 +433,15 @@ def _history_evidence(code, term_code):
         for course in offerings
     ]
 
-def _comparison_evidence(code, term_code, question):
+
+def _comparison_evidence(
+    code,
+    term_code,
+    question,
+    institution_id=None,
+):
+    institution_id = resolve_institution_id(institution_id)
+
     term_names = {
         "Spring": "1",
         "Summer": "2",
@@ -373,6 +465,8 @@ def _comparison_evidence(code, term_code, question):
 
     if len(terms) != 2:
         return [{
+            "institution_id": institution_id,
+            "document_type": "course",
             "retrieval_method": "comparison",
             "course_code": code,
             "comparison_status": "terms_required",
@@ -382,26 +476,38 @@ def _comparison_evidence(code, term_code, question):
     results = []
 
     for selected_term in terms:
-        course = lookup_course(code, selected_term)
+        course = lookup_course(
+            code,
+            selected_term,
+            institution_id=institution_id,
+        )
 
         if course:
             results.append(
                 _course_evidence(
                     course,
                     selected_term,
-                    "comparison"
+                    "comparison",
+                    institution_id=institution_id,
                 )
             )
         else:
+            status = get_term_collection_status(
+                selected_term,
+                institution_id=institution_id,
+            )
+
             results.append({
+                "institution_id": institution_id,
+                "document_type": "course",
                 "retrieval_method": "comparison",
                 "course_code": code,
                 "term_code": selected_term,
                 "requested_term": selected_term,
                 "comparison_status": "missing",
                 "requested_term_checked": (
-                    COURSES_DIR / f"ee_{selected_term}.json"
-                ).is_file(),
+                    status["status"] == "collected"
+                ),
             })
 
     return results
@@ -440,7 +546,12 @@ def prioritize_course_codes(question):
     return codes
 
 
-def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
+def retrieve_for_advisor(
+    question,
+    term_code=None,
+    top_k=5,
+    institution_id=None,
+):
     """Return raw retrieved evidence with route and term provenance.
 
     Historical fallback is only used when exact current-term lookup fails.
@@ -449,16 +560,24 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
     """
     if top_k < 1:
         return []
-    term_code = str(term_code or DEFAULT_TERM)
+    institution_id = resolve_institution_id(institution_id)
+    term_code = str(term_code or get_default_term(institution_id))
     method = choose_retrieval_method(question)
 
     if method == "historical_catalog":
         requested = extract_semester(question)
 
-        status = get_term_collection_status(requested)
+        path = COURSES_DIR / f"ee_{requested}.json"
 
-        if status["status"] == "term_not_collected":
+        data = load_institution_document(
+            path,
+            institution_id=institution_id,
+        )
+
+        if data is None:
             return [{
+                "institution_id": institution_id,
+                "document_type": "course_catalog",
                 "retrieval_method": "historical_catalog",
                 "term_code": requested,
                 "status": "term_not_collected",
@@ -467,16 +586,21 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
                     f"Course records for term {requested} "
                     "have not been collected. "
                     "This does not establish which courses "
-                    "USC offered that semester."
-                )
+                    "the institution offered that semester."
+                ),
             }]
 
-        import json
+        source_url = None
 
-        path = COURSES_DIR / f"ee_{requested}.json"
-        data = json.loads(path.read_text(encoding="utf-8"))
+        if institution_id == "usc":
+            source_url = (
+                f"https://classes.usc.edu/term/{requested}/"
+                "catalogue/school/ENGV/program/EE"
+            )
 
         return [{
+            "institution_id": data["institution_id"],
+            "document_type": "course_catalog",
             "retrieval_method": "historical_catalog",
             "term_code": requested,
             "status": "collected",
@@ -484,14 +608,11 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
             "courses": [
                 {
                     "course_code": c.get("course_code"),
-                    "title": c.get("title")
+                    "title": c.get("title"),
                 }
                 for c in data.get("courses", [])
             ],
-            "source_url": (
-                f"https://classes.usc.edu/term/{requested}/"
-                "catalogue/school/ENGV/program/EE"
-            )
+            "source_url": source_url,
         }]
 
 
@@ -509,7 +630,10 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
             or (
                 SYLLABUS_CONTENT_PATTERN.search(question)
                 and not asks_schedule(question)
-                and find_syllabus_term(codes[0]) is not None
+                and find_syllabus_term(
+                    codes[0],
+                    institution_id=institution_id,
+                ) is not None
             )
         )
 
@@ -527,6 +651,7 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
             codes[0],
             requested_term=explicit_term,
             max_term=term_code,
+            institution_id=institution_id,
         )
 
         if selected_term is None:
@@ -536,6 +661,7 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
                 availability = syllabus_availability(
                     codes[0],
                     explicit_term,
+                    institution_id=institution_id,
                 )
 
                 return [{
@@ -546,11 +672,18 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
                     "requested_term": explicit_term,
                     "available_terms": availability["available_terms"],
                     "historical": False,
+                    "institution_id": institution_id,
+                    "document_type": "syllabus",
                 }]
 
             return []
 
-        grading = lookup_grading_fact(question, codes[0], selected_term)
+        grading = lookup_grading_fact(
+            question,
+            codes[0],
+            selected_term,
+            institution_id=institution_id,
+        )
         if grading is not None:
             return [{
                 **grading,
@@ -570,6 +703,7 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
             term_code=selected_term,
             source_type="syllabus",
             course_codes=codes,
+            institution_id=institution_id,
         )
 
         results = rerank_syllabus(
@@ -593,7 +727,11 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
 
     if method == "availability":
         return [
-            _availability_evidence(code, term_code)
+        _availability_evidence(
+                code,
+                term_code,
+                institution_id=institution_id,
+            )
             for code in codes[:top_k]
         ]
 
@@ -602,7 +740,7 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
 
         for code in codes:
             results.extend(
-                _history_evidence(code, term_code)
+                _history_evidence(code, term_code, institution_id=institution_id,)
             )
 
         return results[:top_k]
@@ -625,6 +763,7 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
                 code,
                 requested_term=explicit_term,
                 max_term=term_code,
+                institution_id=institution_id,
             )
 
             if selected_term is None:
@@ -633,6 +772,7 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
                 availability = syllabus_availability(
                     code,
                     explicit_term or term_code,
+                    institution_id=institution_id,
                 )
 
                 results.append({
@@ -643,6 +783,8 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
                     "requested_term": explicit_term or term_code,
                     "available_terms": availability["available_terms"],
                     "historical": False,
+                    "institution_id": institution_id,
+                    "document_type": "syllabus",
                 })
                 continue
 
@@ -653,6 +795,7 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
                 term_code=selected_term,
                 source_type="syllabus",
                 course_codes=[code],
+                institution_id=institution_id,
             )
 
             ranked = rerank_syllabus(
@@ -691,7 +834,7 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
 
         for code in codes:
             results.extend(
-                _comparison_evidence(code, term_code, question)
+                _comparison_evidence(code, term_code, question, institution_id=institution_id,)
             )
 
         return results[:top_k]
@@ -699,9 +842,18 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
     if method == "exact":
         results = []
         for code in prioritize_course_codes(question):
-            course = lookup_course(code, term_code)
+            course = lookup_course(
+                code,
+                term_code,
+                institution_id=institution_id,
+            )
+
             if course is None:
-                course = lookup_course_history(code, term_code)
+                course = lookup_course_history(
+                    code,
+                    term_code,
+                    institution_id=institution_id,
+                )
             if course is None:
                 continue
             results.append({
@@ -722,6 +874,9 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
                 "prerequisite_verification": course.get("prerequisite_verification"),
                 "sections": course.get("sections"),
                 "collected_at": course.get("collected_at"),
+                "institution_id": course.get("institution_id"),
+                "document_type": course.get("document_type"),
+                "document_id": course.get("document_id"),
             })
             if len(results) >= top_k:
                 break
@@ -736,11 +891,16 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
             question,
             term_code=term_code,
             top_k=top_k,
+            institution_id=institution_id,
         )
 
         enriched = []
         for result in results:
-            record = lookup_course(result.get("course_code", ""), term_code)
+            record = lookup_course(
+                result.get("course_code", ""),
+                term_code,
+                institution_id=institution_id,
+            )
             item = {
                 **result,
                 "retrieval_method": "semantic_bge",
@@ -752,7 +912,11 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
             if record is not None:
                 # Catalog attributes are only attached to an exact-term record.
                 # Do not infer prerequisite eligibility from semantic similarity.
-                item["catalog_record"] = _course_evidence(record, term_code)
+                item["catalog_record"] = _course_evidence(
+                    record,
+                    term_code,
+                    institution_id=institution_id,
+                )
             enriched.append(item)
         return enriched
 
@@ -765,9 +929,10 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
 
         candidates = retrieve(
             question,
-            top_k=max(20, top_k),
+            top_k=max(40, top_k * 8),
             term_code=term_code,
             exclude_category="course",
+            institution_id=institution_id,
         )
 
         results = rerank_policies(
@@ -775,11 +940,25 @@ def retrieve_for_advisor(question, term_code=DEFAULT_TERM, top_k=5):
             candidates,
             top_k=top_k,
         )
+
+        from rag.policy_context import expand_policy_context
+        from rag.retrieve import documents
+
+        results = expand_policy_context(
+            question,
+            results,
+            documents,
+            max_chunks=max(top_k, 8),
+            max_words=1400,
+            radius=1,
+        )
+
     else:
         results = retrieve(
             question,
             top_k=top_k,
             term_code=term_code,
+            institution_id=institution_id,
         )
 
     return [

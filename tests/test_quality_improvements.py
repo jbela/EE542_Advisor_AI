@@ -14,7 +14,7 @@ from backend.answer_quality import check_citations, citation_coverage, course_ci
 
 
 def doc(code='EE 547', title='Applied and Cloud Computing', desc='Cloud applications, APIs, databases, and scalability.', idx=1):
-    return {'id': str(idx), 'title': f'{code} - {title}',
+    return {'institution_id': 'usc', 'id': str(idx), 'title': f'{code} - {title}',
             'course_code': code, 'text': f'Course: {code}\nDescription: {desc}',
             'retrieval_method': 'semantic_bge', 'term_code': '20271',
             'url': f'https://classes.usc.edu/term/20271/course/{code.replace(" ", "")}',
@@ -138,7 +138,7 @@ class QualityAPI(unittest.TestCase):
         llm.assert_not_called()
 
     def test_availability_skips_llm(self):
-        docs = [{'id': 'a', 'title': 'EE 542', 'text': 'Not listed',
+        docs = [{'institution_id': 'usc', 'id': 'a', 'title': 'EE 542', 'text': 'Not listed',
                  'url': 'https://example.edu', 'category': 'course',
                  'retrieval_method': 'availability', 'course_code': 'EE 542',
                  'requested_term': '20271', 'availability_status': 'not_listed',
@@ -165,7 +165,7 @@ class QualityAPI(unittest.TestCase):
                 return FakeResponse('The documented process is explained.' if FakeClient.calls == 1
                                     else 'The documented process is explained [1].')
         FakeClient.calls = 0
-        docs = [{'id': 'p1', 'title': 'USC procedure',
+        docs = [{'institution_id': 'usc', 'id': 'p1', 'title': 'USC procedure',
                  'text': 'The documented process is explained.',
                  'url': 'https://example.edu', 'category': 'policy',
                  'retrieval_method': 'hybrid'}]
@@ -190,7 +190,7 @@ class QualityAPI(unittest.TestCase):
                 FakeClient.calls += 1
                 return FakeResponse()
         FakeClient.calls = 0
-        docs = [{'id': 'p1', 'title': 'Policy', 'text': 'The department provides a documented registration procedure for enrolled students.',
+        docs = [{'institution_id': 'usc', 'id': 'p1', 'title': 'Policy', 'text': 'The department provides a documented registration procedure for enrolled students.',
                  'url': 'https://example.edu', 'category': 'policy', 'retrieval_method': 'hybrid'}]
         with patch('backend.main.get_context', return_value=docs), \
              patch('backend.main.httpx.AsyncClient', FakeClient):

@@ -57,5 +57,8 @@
       "source_quote": "Grade Adjustment: If you dispute any scoring of a problem on an exam or homework set, you have one week from the date that the graded paper is returned to request a change in the grade.",
       "verified": true
     }
-  ]
+  ],
+  "institution_id": "usc",
+  "course_code": "EE 542",
+  "term_code": "20263"
 }

@@ -189,3 +189,80 @@ def frame_answer(advisor_id, result, question, history=None, memory=None):
     if (memory or {}).get("response_preference") == "concise":
         return f"{opener}\n\n{answer}"
     return f"{opener}\n\n{answer}\n\n{closer}"
+
+def frame_academic_answer(
+    advisor_id,
+    result,
+    question,
+    history=None,
+    memory=None,
+):
+    """Apply optional personality framing without rewriting academic facts."""
+
+    from backend.personality_config import get_personality
+
+    answer = result.get("answer")
+
+    if not isinstance(answer, str) or not answer.strip():
+        return answer
+
+    profile = get_personality(advisor_id)
+
+    if profile is None:
+        return answer
+
+    if (memory or {}).get("response_preference") == "concise":
+        return answer
+
+    context = detect_persona_context(question, result)
+
+    if (
+        not result.get("sources")
+        or result.get("category") == "specialist_referral"
+        or result.get("decision_status") in _UNVERIFIED
+        or context in (
+            "clarification",
+            "unverified",
+            "escalation",
+        )
+    ):
+        return answer
+
+    presentation = profile.get("academic_presentation", {})
+    style = presentation.get(context, {})
+
+    position = style.get("position", "none")
+    phrases = style.get("phrases", [])
+
+    if position == "none" or not phrases:
+        return answer
+
+    recent_answers = [
+        message["content"]
+        for message in (history or [])
+        if isinstance(message, dict)
+        and message.get("role") == "assistant"
+        and isinstance(message.get("content"), str)
+    ][-4:]
+
+    available = tuple(
+        phrase for phrase in phrases
+        if phrase not in answer
+        and not any(
+            phrase in previous
+            for previous in recent_answers
+        )
+    )
+
+    if not available:
+        return answer
+
+    phrase = _pick(available, question)
+
+    if position == "before":
+        return f"{phrase}\n\n{answer}"
+
+    if position == "after":
+        return f"{answer}\n\n{phrase}"
+
+    return answer

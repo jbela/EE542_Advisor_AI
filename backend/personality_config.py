@@ -103,6 +103,58 @@ def validate_config(config):
                         f"Invalid behavioral field {field}: {advisor_id}"
                     )
 
+        presentation = profile.get("academic_presentation")
+
+        if presentation is not None:
+            if not isinstance(presentation, dict):
+                raise ValueError(
+                    f"Invalid academic presentation: {advisor_id}"
+                )
+
+            for context, style in presentation.items():
+                if context not in (
+                    "found",
+                    "planning",
+                    "stressed",
+                    "satisfied",
+                    "not_satisfied",
+                    "clarification",
+                    "unverified",
+                    "escalation",
+                ):
+                    raise ValueError(
+                        f"Invalid academic context: {context}"
+                    )
+
+                if not isinstance(style, dict):
+                    raise ValueError(
+                        f"Invalid academic style: {advisor_id}"
+                    )
+
+                position = style.get("position")
+                phrases = style.get("phrases")
+
+                if position not in ("before", "after", "none"):
+                    raise ValueError(
+                        f"Invalid presentation position: {advisor_id}"
+                    )
+
+                if not isinstance(phrases, list):
+                    raise ValueError(
+                        f"Invalid presentation phrases: {advisor_id}"
+                    )
+
+                if position == "none":
+                    if phrases:
+                        raise ValueError(
+                            f"Unexpected presentation phrases: {advisor_id}"
+                        )
+
+                elif not _valid_list(phrases):
+                    raise ValueError(
+                        f"Missing presentation phrases: {advisor_id}"
+                    )
+
     return config
 
 

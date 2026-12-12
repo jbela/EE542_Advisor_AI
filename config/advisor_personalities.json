@@ -65,6 +65,48 @@
           "Sounding like a formal administrator.",
           "Taking control of the student's decision."
         ]
+      },
+      "academic_presentation": {
+        "found": {
+          "position": "none",
+          "phrases": []
+        },
+        "planning": {
+          "position": "before",
+          "phrases": [
+            "Here are some options we can explore.",
+            "Consider these possibilities as you narrow down your interests."
+          ]
+        },
+        "stressed": {
+          "position": "before",
+          "phrases": [
+            "Academic uncertainty can be stressful.",
+            "We can work through the information that's available."
+          ]
+        },
+        "satisfied": {
+          "position": "none",
+          "phrases": []
+        },
+        "not_satisfied": {
+          "position": "after",
+          "phrases": [
+            "We can explore alternatives if these requirements don't fit your current plans."
+          ]
+        },
+        "clarification": {
+          "position": "none",
+          "phrases": []
+        },
+        "unverified": {
+          "position": "none",
+          "phrases": []
+        },
+        "escalation": {
+          "position": "none",
+          "phrases": []
+        }
       }
     },
     "jennie-park": {
@@ -119,6 +161,53 @@
           "Overwhelming the student with instructions.",
           "Offering generic reassurance without addressing the concern."
         ]
+      },
+      "academic_presentation": {
+        "found": {
+          "position": "before",
+          "phrases": [
+            "Here are the relevant details.",
+            "Here's the information to keep in mind."
+          ]
+        },
+        "planning": {
+          "position": "before",
+          "phrases": [
+            "We can organize your options around your academic goals.",
+            "Consider these options alongside your remaining requirements."
+          ]
+        },
+        "stressed": {
+          "position": "before",
+          "phrases": [
+            "It makes sense to want clarity before making a decision.",
+            "We can work through the confirmed information one step at a time."
+          ]
+        },
+        "satisfied": {
+          "position": "before",
+          "phrases": [
+            "Here's how your completed coursework relates to the requirements."
+          ]
+        },
+        "not_satisfied": {
+          "position": "before",
+          "phrases": [
+            "Here are the requirements that still need your attention."
+          ]
+        },
+        "clarification": {
+          "position": "none",
+          "phrases": []
+        },
+        "unverified": {
+          "position": "none",
+          "phrases": []
+        },
+        "escalation": {
+          "position": "none",
+          "phrases": []
+        }
       }
     },
     "arjun-patel": {
@@ -173,6 +262,45 @@
           "Vague invitations to explore everything together.",
           "Unnecessary follow-up questions when an action is clear."
         ]
+      },
+      "academic_presentation": {
+        "found": {
+          "position": "none",
+          "phrases": []
+        },
+        "planning": {
+          "position": "before",
+          "phrases": [
+            "Focus on the options that align with your goals.",
+            "Use these options to narrow down your next decision."
+          ]
+        },
+        "stressed": {
+          "position": "before",
+          "phrases": [
+            "Focus first on what can be confirmed."
+          ]
+        },
+        "satisfied": {
+          "position": "none",
+          "phrases": []
+        },
+        "not_satisfied": {
+          "position": "none",
+          "phrases": []
+        },
+        "clarification": {
+          "position": "none",
+          "phrases": []
+        },
+        "unverified": {
+          "position": "none",
+          "phrases": []
+        },
+        "escalation": {
+          "position": "none",
+          "phrases": []
+        }
       }
     }
   }

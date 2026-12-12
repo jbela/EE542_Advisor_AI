@@ -24,7 +24,10 @@ from backend.answer_quality import (
 )
 from backend.prompts import RETRY as RETRY_PROMPT, system_prompt
 from backend.academic_tools import TOOL_SPECS, run_tool, tool_source
-from backend.advisor_personas import frame_answer
+from backend.advisor_personas import (
+    frame_answer,
+    frame_academic_answer,
+)
 from backend.persona_identity import answer_identity_question
 from backend.student_memory import extract_student_memory
 from backend.persona_conversation import answer_conversation_message
@@ -422,7 +425,13 @@ async def ask(data: Question):
     if note and isinstance(result.get("answer"), str):
         result["answer"] = result["answer"].rstrip() + "\n\n" + note
     # The advisor's voice wraps the answer; the answer body is never changed.
-    result["answer"] = frame_answer(
+    framing = (
+        frame_academic_answer
+        if PERSONALITY_V2
+        else frame_answer
+    )
+
+    result["answer"] = framing(
         data.advisor_id,
         result,
         data.question,

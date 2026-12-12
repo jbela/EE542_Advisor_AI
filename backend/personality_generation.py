@@ -3,7 +3,10 @@
 import json
 import re
 
-from backend.personality_prompt import build_personality_prompt
+from backend.personality_prompt import (
+    build_personality_prompt,
+    build_behavioral_prompt,
+)
 from backend.conversation_intent import classify_conversation_intent
 
 
@@ -126,3 +129,60 @@ def parse_conversation_response(raw):
         "intent": intent,
         "answer": answer,
     }
+
+BEHAVIORAL_TOKEN_BUDGET = 180
+
+
+def build_behavioral_messages(advisor_id, question, memory=None):
+    """Construct messages for an authorized conversational request."""
+
+    if classify_conversation_intent(question) != "conversation_candidate":
+        return None
+
+    prompt = build_behavioral_prompt(advisor_id, memory)
+
+    if prompt is None:
+        return None
+
+    return [
+        {
+            "role": "system",
+            "content": prompt,
+        },
+        {
+            "role": "user",
+            "content": question,
+        },
+    ]
+
+
+def validate_behavioral_response(raw):
+    """Reject malformed or obviously unsupported responses."""
+
+    if not isinstance(raw, str):
+        return None
+
+    answer = raw.strip()
+
+    if not answer or len(answer) > MAX_ANSWER_LENGTH:
+        return None
+
+    if answer.startswith(("{", "[", "```")):
+        return None
+
+    if re.search(r"\[\d+\]", answer):
+        return None
+
+    if re.search(r"https?://", answer, re.IGNORECASE):
+        return None
+
+    if re.search(
+        r"\b(?:guaranteed admission|guaranteed enrollment|"
+        r"guaranteed graduation|officially approved|"
+        r"as a human advisor)\b",
+        answer,
+        re.IGNORECASE,
+    ):
+        return None
+
+    return answer

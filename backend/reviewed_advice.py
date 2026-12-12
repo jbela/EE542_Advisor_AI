@@ -166,7 +166,7 @@ def find_reviewed_advice(
     is_demo = item["is_demo"]
 
     heading = (
-        "**Demo: previously reviewed advising guidance**"
+        "**Previously saved advising guidance**"
         if is_demo
         else "**Previously reviewed advising guidance**"
     )

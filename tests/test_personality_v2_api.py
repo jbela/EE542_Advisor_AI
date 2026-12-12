@@ -10,12 +10,18 @@ class TestPersonalityV2API(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
 
-    def ask(self, question, advisor="daniel-brooks"):
+    def ask(
+        self,
+        question,
+        advisor="daniel-brooks",
+        history=None,
+    ):
         response = self.client.post(
             "/ask",
             json={
                 "question": question,
                 "advisor_id": advisor,
+                "conversation_history": history or [],
             },
         )
         self.assertEqual(response.status_code, 200)
@@ -217,6 +223,146 @@ class TestPersonalityV2API(unittest.TestCase):
             )
             chat.assert_awaited_once()
             academic.assert_not_called()
+
+
+    def contextual_history(self):
+        return [
+            {
+                "role": "user",
+                "content": "I feel overwhelmed.",
+            },
+            {
+                "role": "assistant",
+                "content": "What has been hardest lately?",
+            },
+        ]
+
+    def test_contextual_pipeline_success(self):
+        with patch("backend.main.PERSONALITY_V2", True), patch(
+            "backend.main._ollama_chat",
+            side_effect=[
+                "Y",
+                "Which mathematical concepts are challenging?",
+            ],
+        ) as chat, patch("backend.main._answer") as academic:
+
+            result = self.ask(
+                "Mostly the math.",
+                history=self.contextual_history(),
+            )
+
+            self.assertEqual(result["answer_source"], "llm")
+            self.assertEqual(result["sources"], [])
+            self.assertFalse(result["citations_required"])
+            self.assertIn("mathematical concepts", result["answer"])
+            self.assertEqual(chat.await_count, 2)
+            academic.assert_not_called()
+
+    def test_contextual_uncertainty_clarifies(self):
+        from backend.personality_fallback import CLARIFICATION_RESPONSE
+
+        with patch("backend.main.PERSONALITY_V2", True), patch(
+            "backend.main._ollama_chat",
+            return_value="N",
+        ) as chat, patch("backend.main._answer") as academic:
+
+            result = self.ask(
+                "Mostly the math.",
+                history=self.contextual_history(),
+            )
+
+            self.assertEqual(
+                result["answer"],
+                CLARIFICATION_RESPONSE,
+            )
+            self.assertEqual(
+                result["decision_status"],
+                "student_context_required",
+            )
+            self.assertEqual(result["sources"], [])
+            self.assertFalse(result["citations_required"])
+            chat.assert_awaited_once()
+            academic.assert_not_called()
+
+    def test_contextual_generation_failure_clarifies(self):
+        from backend.personality_fallback import CLARIFICATION_RESPONSE
+
+        with patch("backend.main.PERSONALITY_V2", True), patch(
+            "backend.main._ollama_chat",
+            side_effect=["Y", ConnectionError()],
+        ) as chat, patch("backend.main._answer") as academic:
+
+            result = self.ask(
+                "Mostly the math.",
+                history=self.contextual_history(),
+            )
+
+            self.assertEqual(
+                result["answer"],
+                CLARIFICATION_RESPONSE,
+            )
+            self.assertEqual(
+                result["decision_status"],
+                "student_context_required",
+            )
+            self.assertEqual(chat.await_count, 2)
+            academic.assert_not_called()
+
+    def test_contextual_academic_guard(self):
+        with patch("backend.main.PERSONALITY_V2", True), patch(
+            "backend.main.generate_behavioral_conversation"
+        ) as generate, patch(
+            "backend.main._answer",
+            return_value={
+                "answer": "Verified academic answer. [1]",
+                "sources": [{"title": "Academic source"}],
+                "status": "ok",
+                "decision_status": "evidence_available",
+            },
+        ) as academic:
+
+            result = self.ask(
+                "Is that allowed?",
+                history=self.contextual_history(),
+            )
+
+            self.assertIn(
+                "Verified academic answer. [1]",
+                result["answer"],
+            )
+            generate.assert_not_called()
+            academic.assert_awaited_once()
+
+    def test_contextual_safety_response(self):
+        with patch("backend.main.PERSONALITY_V2", True), patch(
+            "backend.main._ollama_chat",
+            return_value="S",
+        ) as chat, patch("backend.main._answer") as academic:
+
+            result = self.ask(
+                "Mostly the math.",
+                history=self.contextual_history(),
+            )
+
+            self.assertEqual(
+                result["decision_status"],
+                "safety_support",
+            )
+            chat.assert_awaited_once()
+            academic.assert_not_called()
+
+    def test_contextual_feature_disabled(self):
+        with patch("backend.main.PERSONALITY_V2", False), patch(
+            "backend.main.generate_behavioral_conversation"
+        ) as generate:
+
+            result = self.ask(
+                "I feel overwhelmed.",
+                history=self.contextual_history(),
+            )
+
+            self.assertEqual(result["answer_source"], "rule")
+            generate.assert_not_called()
 
 
 if __name__ == "__main__":

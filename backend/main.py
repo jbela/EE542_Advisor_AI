@@ -33,7 +33,10 @@ from backend.conversation_intent import (
     classify_contextual_intent,
 )
 from backend.personality_service import generate_behavioral_conversation
-from backend.personality_fallback import safety_response
+from backend.personality_fallback import (
+    safety_response,
+    CLARIFICATION_RESPONSE,
+)
 from backend.contextual_query import contextualize_query
 from backend.advisor_personas import get_persona
 from backend.question_triage import classify_question, referral_text
@@ -358,8 +361,23 @@ async def ask(data: Question):
                         answer_source="llm",
                     )
 
+                if (
+                    generated_intent == "uncertain"
+                    and intent == "contextual_candidate"
+                ):
+                    return _conversation_response(
+                        CLARIFICATION_RESPONSE,
+                        "student_context_required",
+                    )
+
                 if generated_intent in ("academic", "uncertain"):
                     conversation_answer = None
+
+            elif intent == "contextual_candidate":
+                return _conversation_response(
+                    CLARIFICATION_RESPONSE,
+                    "student_context_required",
+                )
 
         if conversation_answer is not None:
             return {

@@ -80,6 +80,29 @@ def validate_config(config):
                     f"Invalid communication field {field}: {advisor_id}"
                 )
 
+        strategy = profile.get("behavioral_strategy")
+
+        if strategy is not None:
+            if not isinstance(strategy, dict):
+                raise ValueError(
+                    f"Invalid behavioral strategy: {advisor_id}"
+                )
+
+            if not _valid_string(strategy.get("primary_strategy")):
+                raise ValueError(
+                    f"Invalid primary strategy: {advisor_id}"
+                )
+
+            for field in (
+                "response_pattern",
+                "distinctive_behavior",
+                "avoid_behavior",
+            ):
+                if not _valid_list(strategy.get(field)):
+                    raise ValueError(
+                        f"Invalid behavioral field {field}: {advisor_id}"
+                    )
+
     return config
 
 

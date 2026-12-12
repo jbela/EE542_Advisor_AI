@@ -6,7 +6,8 @@ import os
 import re
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from urllib.parse import urlsplit
 from pathlib import Path
 from uuid import uuid4
 
@@ -77,6 +78,18 @@ class ReviewStore:
                     metadata TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
+                )
+            """)
+
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS advisor_knowledge (
+                    knowledge_id TEXT PRIMARY KEY,
+                    source_reply_id TEXT NOT NULL UNIQUE,
+                    institution_id TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    approved_at TEXT NOT NULL,
+                    active INTEGER NOT NULL DEFAULT 1
+                        CHECK (active IN (0, 1))
                 )
             """)
 
@@ -648,3 +661,225 @@ class ReviewStore:
             ).fetchone()
 
             return row["state"] if row is not None else None
+
+    def knowledge_candidates(self, *, institution_id, limit=20):
+        """Return the latest private reply for each answered request."""
+        if not institution_id:
+            raise ValueError("An institution ID is required.")
+
+        if not 1 <= limit <= 100:
+            raise ValueError("Limit must be between 1 and 100.")
+
+        with self._database() as connection:
+            rows = connection.execute(
+                """
+                SELECT
+                    q.request_id,
+                    q.institution_id,
+                    q.payload,
+                    r.gmail_message_id,
+                    r.answer,
+                    r.received_ms
+                FROM review_requests AS q
+                JOIN review_replies AS r
+                    ON r.request_id = q.request_id
+                WHERE q.institution_id = ?
+                  AND q.status = 'answered'
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM review_replies AS newer
+                      WHERE newer.request_id = r.request_id
+                        AND (
+                            newer.received_ms > r.received_ms
+                            OR (
+                                newer.received_ms = r.received_ms
+                                AND newer.gmail_message_id
+                                    > r.gmail_message_id
+                            )
+                        )
+                  )
+                ORDER BY
+                    r.received_ms DESC,
+                    r.gmail_message_id DESC
+                LIMIT ?
+                """,
+                (institution_id, limit),
+            ).fetchall()
+
+            candidates = []
+
+            for row in rows:
+                payload = json.loads(row["payload"])
+
+                candidates.append({
+                    "source_request_id": row["request_id"],
+                    "source_reply_id": row["gmail_message_id"],
+                    "institution_id": row["institution_id"],
+                    "student_question": payload["question"],
+                    "advisor_reply": row["answer"],
+                    "department": payload.get("department"),
+                    "audience": payload.get("audience"),
+                    "term_code": payload.get("term_code"),
+                    "received_ms": row["received_ms"],
+                })
+
+            return candidates
+
+    def publish_knowledge(self, draft):
+        """Save a manually curated Q&A linked to a stored reply."""
+        text_fields = {
+            "source_request_id",
+            "source_reply_id",
+            "institution_id",
+            "question",
+            "answer",
+            "department",
+            "audience",
+            "source_url",
+            "approved_by",
+            "effective_from",
+            "effective_until",
+            "course_code",
+            "term_code",
+            "topic",
+        }
+
+        if set(draft) != text_fields | {"is_demo"}:
+            raise ValueError("Unexpected or missing knowledge fields.")
+
+        data = dict(draft)
+
+        for field in text_fields:
+            value = data[field]
+
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{field} must contain text.")
+
+            data[field] = value.strip()
+
+        if type(data["is_demo"]) is not bool:
+            raise ValueError("is_demo must be true or false.")
+        course_match = re.fullmatch(
+            r"EE\s*-?\s*(\d{3}[A-Z]?)",
+            data["course_code"].upper(),
+        )
+
+        if course_match is None:
+            raise ValueError("Use an EE course code such as EE 547.")
+
+        data["course_code"] = f"EE {course_match.group(1)}"
+
+        if not re.fullmatch(r"\d{4}[123]", data["term_code"]):
+            raise ValueError("Use a valid semester code.")
+
+        if data["topic"] not in {
+            "project_language",
+            "course_selection",
+        }:
+            raise ValueError("Unsupported guidance topic.")
+
+        if len(data["question"]) > 2000 or len(data["answer"]) > 12000:
+            raise ValueError("The question or answer is too long.")
+
+        start = date.fromisoformat(data["effective_from"])
+        end = date.fromisoformat(data["effective_until"])
+
+        if end < start:
+            raise ValueError("The end date must follow the start date.")
+
+        source = urlsplit(data["source_url"])
+        hostname = (source.hostname or "").lower()
+
+        if (
+            source.scheme != "https"
+            or not (
+                hostname == "usc.edu"
+                or hostname.endswith(".usc.edu")
+            )
+            or source.username is not None
+            or source.password is not None
+        ):
+            raise ValueError("Use an official USC HTTPS source URL.")
+
+        serialized = json.dumps(
+            data,
+            sort_keys=True,
+            ensure_ascii=False,
+        )
+        now = datetime.now(timezone.utc).isoformat()
+
+        with self._database() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+
+            original = connection.execute(
+                """
+                SELECT r.gmail_message_id
+                FROM review_replies AS r
+                JOIN review_requests AS q
+                    ON q.request_id = r.request_id
+                WHERE q.request_id = ?
+                  AND q.institution_id = ?
+                  AND q.status = 'answered'
+                ORDER BY r.received_ms DESC, r.gmail_message_id DESC
+                LIMIT 1
+                """,
+                (
+                    data["source_request_id"],
+                    data["institution_id"],
+                ),
+            ).fetchone()
+
+            if (
+                original is None
+                or original["gmail_message_id"]
+                    != data["source_reply_id"]
+            ):
+                raise ValueError(
+                    "The source must be the latest reply "
+                    "for an answered request in this institution."
+                )
+
+            existing = connection.execute(
+                """
+                SELECT knowledge_id, payload, active
+                FROM advisor_knowledge
+                WHERE source_reply_id = ?
+                """,
+                (data["source_reply_id"],),
+            ).fetchone()
+
+            if existing is not None:
+                if (
+                    existing["payload"] != serialized
+                    or not existing["active"]
+                ):
+                    raise ValueError(
+                        "This reply already has a different "
+                        "or inactive knowledge entry."
+                    )
+
+                return existing["knowledge_id"], False
+
+            knowledge_id = str(uuid4())
+
+            connection.execute(
+                """
+                INSERT INTO advisor_knowledge (
+                    knowledge_id,
+                    source_reply_id,
+                    institution_id,
+                    payload,
+                    approved_at,
+                    active
+                ) VALUES (?, ?, ?, ?, ?, 1)
+                """,
+                (
+                    knowledge_id,
+                    data["source_reply_id"],
+                    data["institution_id"],
+                    serialized,
+                    now,
+                ),
+            )
+
+            return knowledge_id, True

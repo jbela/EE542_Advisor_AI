@@ -777,3 +777,73 @@ USC Advisor AI is an academic project developed for EE 542 at the University of 
 It is not an official USC advising service.
 
 Students should verify important academic decisions, including course requirements, registration eligibility, degree progress, and academic policies, with USC's official course catalog and authorized academic advisors.
+
+## Advisor Personalities V2
+
+V2 introduces configurable, context-aware academic advisor personalities
+using the existing local Ollama model.
+
+### Personalities
+
+| Advisor | Archetype |
+| --- | --- |
+| Daniel Brooks | Collaborative explorer |
+| Jennie Park | Supportive mentor |
+| Arjun Patel | Practical coach |
+
+All advisors are fictional AI personas.
+
+### Features
+
+- Dynamic personality-driven conversations.
+- Student memory personalization.
+- Adaptive communication preferences.
+- Context-aware conversational follow-ups.
+- Academic and safety routing safeguards.
+- Clarification for unresolved contextual requests.
+- Academic personality presentation without rewriting verified answers.
+- Backward compatibility with V1.
+
+### Enable V2
+
+V2 is experimental and disabled by default.
+
+Start the backend in PowerShell:
+
+    $env:TG_PERSONALITY_V2 = "1"
+    py -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
+
+Start the frontend in a separate terminal:
+
+    py -m streamlit run frontend/app.py
+
+To revert to V1, restart the backend with TG_PERSONALITY_V2 set to 0.
+
+### Configuration
+
+Advisor personalities are configured in:
+
+    config/advisor_personalities.json
+
+Modify the relevant profile and restart the backend.
+
+New advisors also require matching registrations in the existing
+identity, frontend selection and fallback configurations.
+
+Personality behavior is independent of institution-specific academic
+knowledge. No additional models, dependencies or paid APIs are required.
+
+### Known limitations
+
+- Student memory depends on available conversation history.
+- Forget commands do not permanently delete original chat messages.
+- Long chains of short follow-ups remain limited.
+- Semantic classification may misclassify ambiguous messages.
+- Generated responses may contain repetitive language or unsupported
+  assumptions.
+- Safety routing is preliminary and does not replace professional support.
+
+### Testing
+
+    py -m unittest discover -s tests -v
+

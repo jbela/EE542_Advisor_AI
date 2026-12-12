@@ -135,7 +135,11 @@ Return only your conversational response.
     preference = memory.get("response_preference")
 
     if preference == "concise":
-        prompt += "\nKeep the response concise."
+        prompt += (
+            "\nKeep the response concise. "
+            "Prefer one or two short sentences. "
+            "This preference overrides your default verbosity."
+        )
 
     elif preference == "detailed":
         prompt += "\nProvide additional explanation when useful."

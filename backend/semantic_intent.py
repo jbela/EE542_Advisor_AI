@@ -23,6 +23,14 @@ A = Requests for academic facts, rules or decisions.
 S = Possible danger or risk of harm.
 U = Unclear request without enough context.
 
+Important distinction:
+Expressing feelings about a degree, career, field of study,
+or personal abilities is conversation, not academic.
+Use A only when the message seeks factual academic information,
+an academic rule, eligibility or an academic decision.
+If both emotional concerns and academic requests are present,
+use A unless there is a safety concern.
+
 Examples:
 
 Student: I feel discouraged about school.

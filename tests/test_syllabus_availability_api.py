@@ -19,6 +19,8 @@ class TestSyllabusAvailabilityAPI(unittest.TestCase):
 
     def check_missing(self, term, semester):
         docs = [{
+            "institution_id": "usc",
+            "document_type": "syllabus",
             "id": "syllabus_missing_EE510_" + term,
             "title": "EE 510 syllabus unavailable",
             "text": f"No imported syllabus for EE 510 in {semester}.",
@@ -44,7 +46,7 @@ class TestSyllabusAvailabilityAPI(unittest.TestCase):
                 },
             )
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 200, response.text)
 
         result = response.json()
 

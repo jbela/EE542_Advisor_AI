@@ -82,5 +82,19 @@
     "title": "USC OSAS Accommodation Information",
     "url": "https://osas.usc.edu/current-students/accommodation-information/",
     "category": "shared"
+  },
+  {
+  "id": "usc_stars_report",
+  "institution_id": "usc",
+  "title": "USC STARS Report and Degree Audit",
+  "url": "https://arr.usc.edu/stars-report/",
+  "category": "shared"
+  },
+  {
+    "id": "ece_ms_degree_requirements",
+    "institution_id": "usc",
+    "title": "USC Electrical and Computer Engineering Masters Degree Requirements",
+    "url": "https://viterbigradadmission.usc.edu/programs/masters/msprograms/electrical-computer-engineering/ms-electrical-and-computer-engineering/",
+    "category": "graduate"
   }
 ]

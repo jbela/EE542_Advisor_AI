@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 import re
 from datetime import date
 from backend.advisor_email_service import get_demo_advising_response
-
+from backend.context_compression import compress_policy_context
 from backend.rag_service import get_context, format_term
 from backend.prerequisite_service import assess_prerequisite_scenario
 from backend.student_question import (
@@ -46,6 +46,16 @@ from rag.course_lookup import extract_course_codes
 from rag.course_query import is_home_department
 from rag.syllabus_lookup import find_syllabus_term
 from rag.syllabus_grading_comparison import compare_grading_profiles
+from backend.citation_cleanup import finalize_citations
+from backend.institution_evidence import validate_institution_evidence
+from rag.catalogue_context import (
+    extract_catalogue_year,
+    requires_catalogue_verification,
+)
+from config.institution_context import (
+    get_active_institution_id,
+    get_default_term,
+)
 
 MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
 URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434/api/chat")
@@ -54,6 +64,8 @@ KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "30m")
 # Deterministic decoding so repeated runs (e.g. the recorded showdown) match.
 TEMPERATURE = float(os.getenv("OLLAMA_TEMPERATURE", "0"))
 NUM_PREDICT = int(os.getenv("OLLAMA_NUM_PREDICT", "320"))
+NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "8192"))
+POLICY_NUM_PREDICT = int(os.getenv("OLLAMA_POLICY_NUM_PREDICT", "600"))
 RETRY_NUM_PREDICT = int(os.getenv("OLLAMA_RETRY_NUM_PREDICT", "280"))
 LLM_TIMEOUT = httpx.Timeout(float(os.getenv("OLLAMA_TIMEOUT", "180")), connect=10.0)
 # Offer the academic rule checks to the LLM as tools (Ollama function calling).
@@ -70,7 +82,11 @@ async def _ollama_message(messages, num_predict, tools=None):
         "messages": messages,
         "stream": False,
         "keep_alive": KEEP_ALIVE,
-        "options": {"num_predict": num_predict, "temperature": TEMPERATURE},
+        "options": {
+            "num_predict": num_predict,
+            "temperature": TEMPERATURE,
+            "num_ctx": NUM_CTX,
+        },
     }
     if tools:
         payload["tools"] = tools
@@ -85,13 +101,13 @@ async def _ollama_chat(messages, num_predict):
     return (await _ollama_message(messages, num_predict))["content"]
 
 
-async def _answer_with_tools(messages, docs):
+async def _answer_with_tools(messages, docs, num_predict=NUM_PREDICT):
     """Let the model call rule checks, then answer with their results.
 
     Successful results become numbered sources, so the normal citation
     check also covers claims taken from a tool.
     """
-    message = await _ollama_message(messages, NUM_PREDICT, tools=TOOL_SPECS)
+    message = await _ollama_message(messages, num_predict, tools=TOOL_SPECS)
     calls = (message.get("tool_calls") or [])[:MAX_TOOL_CALLS]
     if not calls:
         return message.get("content") or "", docs, messages, []
@@ -106,7 +122,7 @@ async def _answer_with_tools(messages, docs):
             content = {**result, "cite_as": f"[{len(docs) + len(tool_docs)}]"}
         follow.append({"role": "tool", "content": json.dumps(content, ensure_ascii=False)})
     messages = messages + follow
-    answer = await _ollama_chat(messages, NUM_PREDICT)
+    answer = await _ollama_chat(messages, num_predict)
     return answer, docs + tool_docs, messages, results
 
 
@@ -147,7 +163,7 @@ async def lifespan(_app):
         task.cancel()
 
 
-app = FastAPI(title="USC Advisor AI Backend", lifespan=lifespan)
+app = FastAPI(title="Advisor AI Backend", lifespan=lifespan)
 app.include_router(review_router)
 
 
@@ -158,7 +174,7 @@ class ConversationMessage(BaseModel):
 
 class Question(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
-    term_code: str = "20271"
+    term_code: str = Field(default_factory=get_default_term)
 
     department: str | None = None
     audience: str | None = None
@@ -191,6 +207,13 @@ def _response_sources(docs):
             "requested_term": doc.get("requested_term"),
             "prerequisite_verification": doc.get("prerequisite_verification"),
             "document_id": doc.get("document_id"),
+            "institution_id": doc.get("institution_id"),
+            "document_type": doc.get("document_type"),
+            "academic_level": doc.get("academic_level"),
+            "course_level": doc.get("course_level"),
+            "original_chunk_ids": doc.get("original_chunk_ids"),
+            "context_expansion": doc.get("context_expansion", False),
+            "parent_chunk_id": doc.get("parent_chunk_id"),
             "course_code": doc.get("course_code"),
             "source_type": doc.get("source_type"),
             "instructor": doc.get("instructor"),
@@ -312,12 +335,19 @@ async def ask(data: Question):
 
 
 async def _answer(data: Question):
+    institution_id = get_active_institution_id()
     question = data.question
     course_codes = extract_course_codes(question)
     # "I'm taking EE 503 this semester" dates the student's own course, not
     # the semester being asked about.
     requested_term = extract_semester(without_status_claims(question))
     if data.include_demo_updates:
+        if institution_id != "usc":
+            raise HTTPException(
+                status_code=403,
+                detail="Advisor email demo is unavailable for this institution.",
+            )
+
         if os.getenv("ALLOW_ADVISOR_EMAIL_DEMO") != "1":
             raise HTTPException(
                 status_code=403,
@@ -359,8 +389,27 @@ async def _answer(data: Question):
         question, re.IGNORECASE,
     ))
     if comparison_requested and grading_requested and len(course_codes) >= 2 and requested_term is not None:
-        comparison = compare_grading_profiles(course_codes, requested_term)
+        comparison = compare_grading_profiles(
+            course_codes,
+            requested_term,
+            institution_id=institution_id,
+        )
         if comparison is not None:
+            try:
+                sources = comparison.get("sources")
+                if not sources:
+                    raise ValueError("Missing grading comparison sources.")
+
+                validate_institution_evidence(
+                    sources,
+                    institution_id,
+                )
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Grading evidence could not be validated.",
+                ) from exc
+
             return comparison
         return {
             "answer": (
@@ -399,12 +448,52 @@ async def _answer(data: Question):
     try:
         # A semester named in the question ("in Fall 2026") overrides the
         # default term; otherwise answers would silently use Spring 2027.
-        docs = get_context(retrieval_question, term_code=requested_term or data.term_code, top_k=5)
+        docs = get_context(
+            retrieval_question,
+            term_code=requested_term or data.term_code,
+            top_k=5,
+            institution_id=institution_id,
+        )
+
+        validate_institution_evidence(docs, institution_id)
+
     except (FileNotFoundError, RuntimeError, ValueError) as exc:
         raise HTTPException(
             status_code=503,
             detail=f"Academic retrieval is unavailable: {exc}",
         ) from exc
+
+    if requires_catalogue_verification(data.question):
+        catalogue_year = extract_catalogue_year(data.question)
+
+        if catalogue_year is None:
+            answer = (
+                "Please specify one applicable academic catalogue "
+                "year and your degree program. I cannot reliably "
+                "compare or infer degree requirements from "
+                "ambiguous catalogue information."
+            )
+            decision_status = "catalogue_context_required"
+        else:
+            answer = (
+                f"I do not currently have verified degree requirements "
+                f"for the {catalogue_year} catalogue. "
+                "General program information may differ from the "
+                "requirements applicable to your degree. "
+                "Please consult the official catalogue and your "
+                "academic advisor."
+            )
+            decision_status = "catalogue_evidence_unavailable"
+
+        return {
+            "answer": answer,
+            "sources": [],
+            "status": "review_required",
+            "decision_status": decision_status,
+            "invalid_citations": [],
+            "citations_required": False,
+            "missing_citations": False,
+        }
 
     # "Which courses meet on Fridays?": list the records that match the filters.
     if choose_retrieval_method(retrieval_question) == "catalog":
@@ -429,11 +518,11 @@ async def _answer(data: Question):
         "no_enrollment_guarantee": (
             "Meeting listed prerequisites does not guarantee enrollment. "
             "Registration may also depend on clearance, restrictions, and open seats; "
-            "confirm with the responsible USC office."
+            "confirm with the responsible university office."
         ),
         "advisor_verification_required": (
             "I can't approve a waiver, substitution, or transfer equivalency. "
-            "Please ask the authorized USC department or advisor to verify the decision."
+            "Please ask the authorized academic department or advisor to verify the decision."
         ),
         "student_context_required": (
             "To suggest a personalized course plan, please share your degree program, "
@@ -455,8 +544,29 @@ async def _answer(data: Question):
         }
 
     # Immigration rules are quoted from OIS, not paraphrased by the LLM.
-    policy_rule = final_semester_answer(question)
+    policy_rule = (
+        final_semester_answer(question)
+        if institution_id == "usc"
+        else None
+    )
     if policy_rule is not None:
+        try:
+            sources = policy_rule.get("sources")
+
+            if not sources:
+                raise ValueError("Missing policy sources.")
+
+            validate_institution_evidence(
+                sources,
+                institution_id,
+            )
+
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Policy evidence could not be validated.",
+            ) from exc
+
         return {
             "answer": policy_rule["answer"],
             "sources": _response_sources(policy_rule["sources"]),
@@ -469,7 +579,7 @@ async def _answer(data: Question):
 
     if not docs:
         return {
-            "answer": "I could not find verified USC evidence for this question. Please check with an academic advisor or the relevant USC office.",
+            "answer": "I could not find verified institutional evidence for this question. Please check with an academic advisor or the relevant university office.",
             "sources": [],
             "status": "review_required",
             "decision_status": "course_not_found",
@@ -522,7 +632,11 @@ async def _answer(data: Question):
             "status": "review_required",
         }
 
-    prerequisite = assess_prerequisite_scenario(data.question, docs)
+    prerequisite = assess_prerequisite_scenario(
+        data.question,
+        docs,
+        institution_id=institution_id,
+    )
     if prerequisite is not None:
         answer = prerequisite["answer"]
         # "Can I take X, and when does it meet?" gets both parts answered.
@@ -610,7 +724,7 @@ async def _answer(data: Question):
         ]
 
         answer = (
-            f"The collected USC Electrical Engineering catalog "
+            f"The collected Electrical Engineering catalog "
             f"for {format_term(doc['term_code'])} contains "
             f"{len(courses)} courses:\n\n"
             + "\n".join(lines)
@@ -675,19 +789,25 @@ async def _answer(data: Question):
         }
 
     # QUALITY_UPDATE_V1: deterministic answers where evidence is structured.
-    structured = clearance_evidence_answer(question, docs)
-    if structured is None:
-        structured = course_discovery_answer(question, docs)
+    structured = course_discovery_answer(question, docs)
+
     if structured is not None:
+        structured, cited_docs = finalize_citations(
+            structured,
+            docs,
+        )
+
         return {
             "answer": structured,
-            "sources": _response_sources(docs),
+            "sources": _response_sources(cited_docs),
             "status": "review_required",
             "decision_status": "evidence_available",
             "invalid_citations": [],
             "citations_required": False,
             "missing_citations": False,
         }
+
+    docs = compress_policy_context(docs)
 
     context = "\n\n".join(
         f"[{i}] {doc['title']}\n{doc['text']}"
@@ -702,10 +822,24 @@ async def _answer(data: Question):
     ]
     tool_calls = []
     try:
-        if LLM_TOOLS:
-            answer, docs, messages, tool_calls = await _answer_with_tools(messages, docs)
+        is_policy_answer = any(
+            doc.get("document_type") == "policy"
+            for doc in docs
+        )
+
+        answer_budget = (
+            POLICY_NUM_PREDICT
+            if is_policy_answer
+            else NUM_PREDICT
+        )
+
+        if LLM_TOOLS and institution_id == "usc":
+            answer, docs, messages, tool_calls = await _answer_with_tools(
+                messages, docs, answer_budget
+            )
+            validate_institution_evidence(docs, institution_id)
         else:
-            answer = await _ollama_chat(messages, NUM_PREDICT)
+            answer = await _ollama_chat(messages, answer_budget)
     except httpx.TimeoutException as exc:
         raise HTTPException(status_code=504, detail="LLM request timed out") from exc
     except (httpx.HTTPError, KeyError, ValueError) as exc:
@@ -725,7 +859,16 @@ async def _answer(data: Question):
             {"role": "user", "content": RETRY_PROMPT},
         ]
         try:
-            retry_answer = await _ollama_chat(retry_messages, RETRY_NUM_PREDICT)
+            retry_budget = (
+                POLICY_NUM_PREDICT
+                if is_policy_answer
+                else RETRY_NUM_PREDICT
+            )
+
+            retry_answer = await _ollama_chat(
+                retry_messages,
+                retry_budget,
+            )
             # Exact-title repair is safe to apply again; it will not invent
             # citations for arbitrary policy or course claims.
             retry_answer = cite_exact_course_listings(
@@ -752,15 +895,25 @@ async def _answer(data: Question):
         answer_source = "excerpt_fallback"
         # Grounded excerpts are more useful than a fabricated policy answer.
         answer = cite_safe_policy_excerpts(docs) or (
-            "I found related USC sources, but couldn't produce an answer "
+            "I found related institutional sources, but couldn't produce an answer "
             "with a verifiable source reference. Please review the sources "
-            "below or ask the appropriate USC office."
+            "below or ask the appropriate university office."
         )
         # The status reflects a fallback; don't report the rejected model's
         # citation check as success.
         coverage = citation_coverage(answer, docs, required=required)
     if course_issues:
         coverage["course_citation_issues"] = course_issues
+
+    if not invalid and not course_issues and not coverage.get("missing_citations"):
+        answer, docs = finalize_citations(answer, docs)
+
+        coverage = citation_coverage(
+            answer,
+            docs,
+            required=required,
+        )
+
     sources = _response_sources(docs)
     return {
         "answer": answer,

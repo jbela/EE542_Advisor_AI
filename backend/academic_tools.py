@@ -62,7 +62,7 @@ def _courses(args, key):
 
 
 def _record(code, term):
-    record = lookup_course(code, term)
+    record = lookup_course(code, term, institution_id="usc")
     if record is None:
         raise ToolError(f"{code} is not in the collected {format_term(term)} listings.")
     return record
@@ -105,12 +105,12 @@ def check_corequisites(args):
 
 def check_course_offered(args):
     code, term = _course(args), _term(args)
-    collection = get_term_collection_status(term)
+    collection = get_term_collection_status(term, institution_id="usc")
     if collection["status"] != "collected":
         status = "term_not_collected"
     else:
-        status = "listed" if lookup_course(code, term) else "not_listed"
-    offerings = find_course_offerings(code)
+        status = "listed" if lookup_course(code, term, institution_id="usc") else "not_listed"
+    offerings = find_course_offerings(code, institution_id="usc")
     return {
         "course_code": code, "term": format_term(term), "status": status,
         "collected_terms_listing_course": [format_term(o["term_code"]) for o in offerings[:10]],
@@ -196,6 +196,7 @@ def tool_source(call, index):
     """A tool result as a numbered, citable source for the answer."""
     result = call.get("result") or {}
     return {
+        "institution_id": "usc",
         "id": f"tool_{call['tool']}_{index}",
         "title": f"Rule check: {call['tool']}",
         "text": json.dumps(result, ensure_ascii=False)[:1800],

@@ -40,7 +40,12 @@ class TestUnifiedRouting(unittest.TestCase):
                 "source_url": "https://example.edu/ee542"}]
         with patch("backend.rag_service.retrieve_for_advisor", return_value=raw) as search:
             result = get_context("prerequisites for EE 542", "20271")
-        search.assert_called_once_with("prerequisites for EE 542", term_code="20271", top_k=5)
+        search.assert_called_once_with(
+            "prerequisites for EE 542",
+            term_code="20271",
+            top_k=5,
+            institution_id=None,
+        )
         self.assertEqual(result[0]["term_code"], "20263")
         self.assertTrue(result[0]["historical"])
         self.assertIn("UNVERIFIED", result[0]["text"])
@@ -52,6 +57,7 @@ class TestUnifiedRouting(unittest.TestCase):
         import sys
         from types import ModuleType
         fake = ModuleType("rag.retrieve")
+        fake.documents = []
         fake.retrieve = lambda *a, **kw: [
             {"category": "international", "text": "OIS policy text", "title": "OIS", "url": "u"}
         ] if kw.get("exclude_category") == "course" else []
@@ -245,6 +251,7 @@ class TestUnifiedRouting(unittest.TestCase):
             "Which courses teach distributed systems?",
             term_code="20271",
             top_k=5,
+            institution_id="usc",
         )
 
         self.assertEqual(

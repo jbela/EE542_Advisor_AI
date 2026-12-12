@@ -7,9 +7,10 @@ from backend import academic_tools, main
 from backend.academic_tools import TOOL_SPECS, TOOLS, run_tool
 
 COURSE = {
+    "institution_id": "usc",
     "course_code": "EE 535", "term_code": "20271",
     "prerequisites_display": {"operator": "SINGLE", "courses": ["EE 441"]},
-    "prerequisite_verification": {"status": "verified"},
+    "prerequisite_verification": {"status": "verified", "institution_id": "usc"},
     "corequisites_display": {"operator": "SINGLE", "courses": ["EE 503"]},
     "source_url": "https://classes.usc.edu/term/20271/course/EE535",
 }
@@ -102,6 +103,7 @@ class FakeResponse:
 
 
 POLICY_DOC = [{
+    "institution_id": "usc",
     "id": "policy", "title": "USC Registration", "text": "Registration information.",
     "url": "https://arr.usc.edu/registration-services/", "category": "shared",
     "retrieval_method": "hybrid", "term_code": None, "historical": False,
@@ -120,7 +122,19 @@ class TestLLMToolCalls(unittest.IsolatedAsyncioTestCase):
         self.assertIn("tools", ToolCallingClient.requests[0])
         self.assertEqual(result["tool_calls"][0]["tool"], "check_corequisites")
         self.assertEqual(result["tool_calls"][0]["result"]["status"], "satisfied")
-        self.assertEqual(result["sources"][1]["retrieval_method"], "tool")
+        self.assertEqual(len(result["sources"]), 1)
+        self.assertEqual(result["sources"][0]["retrieval_method"], "tool")
+        self.assertEqual(result["sources"][0]["institution_id"], "usc")
+        self.assertEqual(result["sources"][0]["course_code"], "EE 535")
+        self.assertEqual(
+            result["sources"][0]["url"],
+            "https://classes.usc.edu/term/20271/course/EE535",
+        )
+        self.assertIn("[1]", result["answer"])
+        self.assertNotIn("[2]", result["answer"])
+        self.assertEqual(result["invalid_citations"], [])
+        self.assertFalse(result["missing_citations"])
+        self.assertEqual(result["cited_source_count"], 1)
         self.assertEqual(result["answer_source"], "llm")
         tool_message = ToolCallingClient.requests[1]["messages"][-1]
         self.assertEqual(tool_message["role"], "tool")

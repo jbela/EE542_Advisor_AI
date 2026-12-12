@@ -24,10 +24,12 @@ class TestSyllabusGradingComparisonAPI(unittest.TestCase):
                 ),
                 "sources": [
                     {
+                        "institution_id": "usc",
                         "course_code": "EE 510",
                         "source_type": "syllabus",
                     },
                     {
+                        "institution_id": "usc",
                         "course_code": "EE 542",
                         "source_type": "syllabus",
                     },
@@ -58,6 +60,7 @@ class TestSyllabusGradingComparisonAPI(unittest.TestCase):
         comparison.assert_called_once_with(
             ["EE 510", "EE 542"],
             "20263",
+            institution_id="usc",
         )
 
     def test_general_course_comparison_not_intercepted(self):

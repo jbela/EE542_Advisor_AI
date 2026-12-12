@@ -34,6 +34,10 @@ def _load(source_id):
     if not path.is_file():
         return None
     data = json.loads(path.read_text(encoding="utf-8"))
+
+    if data.get("institution_id") != "usc":
+        return None
+
     text = re.sub(r"\s+", " ", data.get("text") or "")
     text = text.replace(" .", ".").replace("’", "'")
     return {**data, "text": text}
@@ -57,6 +61,8 @@ def _sentence(text, pattern):
 def _source(doc):
     return {
         "id": doc["id"],
+        "institution_id": doc["institution_id"],
+        "document_type": "policy",
         "title": doc["title"],
         "url": doc["url"],
         "category": doc.get("category"),

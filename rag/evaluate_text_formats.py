@@ -10,6 +10,7 @@ import numpy as np
 from sentence_transformers import SentenceTransformer
 
 from ingestion.verified_requirements import apply_verified_requirements
+from rag.institution_documents import resolve_institution_id
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,10 +38,30 @@ def load_data():
 
     term_code = str(dataset["term_code"])
 
-    courses = [
-        apply_verified_requirements(course, term_code)
-        for course in dataset["courses"]
-    ]
+    institution_id = resolve_institution_id(
+        dataset["institution_id"]
+    )
+
+    courses = []
+
+    for course in dataset["courses"]:
+        if course.get("institution_id", institution_id) != institution_id:
+            raise ValueError("Course institution mismatch")
+
+        if str(course.get("term_code", term_code)) != term_code:
+            raise ValueError("Course term mismatch")
+
+        courses.append(
+            apply_verified_requirements(
+                {
+                    **course,
+                    "institution_id": institution_id,
+                    "term_code": term_code,
+                },
+                term_code,
+                institution_id=institution_id,
+            )
+        )
 
     return questions, courses, term_code
 

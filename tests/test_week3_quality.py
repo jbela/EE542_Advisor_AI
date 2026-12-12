@@ -22,6 +22,7 @@ RULE_562 = {"operator": "AND", "groups": [
 
 def course(code, rule, term="20271", historical=False, verified=True):
     return {
+        "institution_id": "usc",
         "id": term + "_" + code,
         "title": code + " - Course",
         "text": "Course: " + code + "\nPrerequisites: " + str(rule),
@@ -30,7 +31,7 @@ def course(code, rule, term="20271", historical=False, verified=True):
         "term_code": term, "requested_term": "20271",
         "historical": historical, "retrieval_method": "exact",
         "prerequisites_structured": rule,
-        "prerequisite_verification": {"status": "verified" if verified else "unverified"},
+        "prerequisite_verification": {"institution_id": "usc", "status": "verified" if verified else "unverified"},
     }
 
 
@@ -173,7 +174,7 @@ class TestAPIIntegration(unittest.TestCase):
             self.assertEqual(classify_evidence(q, [])["decision_status"], "student_context_required", q)
 
     def test_missing_catalog_has_no_fabricated_citation(self):
-        docs = [{"id": "catalog_20253", "title": "Fall 2025 EE catalog", "url": None,
+        docs = [{"institution_id": "usc", "id": "catalog_20253", "title": "Fall 2025 EE catalog", "url": None,
                  "category": "course", "retrieval_method": "historical_catalog",
                  "catalog_status": "term_not_collected", "text": "EE course records have not been collected."}]
         response, _, model = self.ask("What EE courses were offered in Fall 2025?", docs)
@@ -182,7 +183,7 @@ class TestAPIIntegration(unittest.TestCase):
         model.assert_not_called()
 
     def test_syllabus_grading_handler_retained(self):
-        doc = {"id": "syllabus", "title": "EE 562 syllabus", "url": "https://example.edu/syllabus",
+        doc = {"institution_id": "usc", "id": "syllabus", "title": "EE 562 syllabus", "url": "https://example.edu/syllabus",
                "category": "syllabus", "retrieval_method": "hybrid",
                "source_type": "syllabus", "course_code": "EE 562", "term_code": "20271",
                "grading_fact": {"verified": True, "name": "Final Project", "weight_percent": 20},
@@ -211,7 +212,7 @@ class TestAPIIntegration(unittest.TestCase):
                 FakeClient.request = json
                 return FakeResponse()
 
-        docs = [{"id": "policy1", "title": "USC policy", "text": "Network policy excerpt",
+        docs = [{"institution_id": "usc", "id": "policy1", "title": "USC policy", "text": "Network policy excerpt",
                  "url": "https://example.edu/policy", "category": "policy", "retrieval_method": "hybrid"}]
         with patch("backend.main.get_context", return_value=docs), \
              patch("backend.main.httpx.AsyncClient", FakeClient):

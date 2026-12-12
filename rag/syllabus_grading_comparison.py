@@ -35,7 +35,11 @@ def format_term(term_code):
     return f"{seasons[term[-1]]} {term[:4]}"
 
 
-def compare_grading_profiles(course_codes, term_code):
+def compare_grading_profiles(
+    course_codes,
+    term_code,
+    institution_id=None,
+):
     if len(course_codes) < 2:
         return None
 
@@ -45,6 +49,7 @@ def compare_grading_profiles(course_codes, term_code):
         profile = get_verified_grading_profile(
             course,
             term_code,
+            institution_id=institution_id,
         )
 
         if profile is None:
@@ -117,6 +122,8 @@ def compare_grading_profiles(course_codes, term_code):
             "section_label": profile.get("section_label"),
             "source_file": profile.get("source_file"),
             "page_number": min(pages) if pages else None,
+            "institution_id": profile["institution_id"],
+            "document_type": "syllabus",
         })
 
     lines.append(

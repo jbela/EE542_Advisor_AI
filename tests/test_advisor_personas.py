@@ -7,6 +7,7 @@ from backend.advisor_personas import PERSONAS, frame_answer
 from tests.test_unified_api import FakeClient
 
 EVIDENCE = [{
+    "institution_id": "usc",
     "id": "20263_EE 542", "title": "EE 542 - Example",
     "text": "NOTICE: Historical term 20263. Prerequisites: EE 450",
     "url": "https://example.edu", "category": "course",

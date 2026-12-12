@@ -8,44 +8,29 @@ from ingestion.review_syllabus_facts import (
     validate_candidate,
     validate_policy_candidate,
 )
+from rag.verified_grading_documents import (
+    load_verified_grading_documents,
+)
 
 
-def get_verified_grading_profile(course_code, term_code):
-    documents = []
-
-    for path in SYLLABI_DIR.glob("*.json"):
-        document = json.loads(path.read_text(encoding="utf-8"))
-
-        if (
-            document.get("course_code") == course_code
-            and str(document.get("term_code")) == str(term_code)
-        ):
-            documents.append(document)
-
-    if len(documents) != 1:
-        return None
-
-    document = documents[0]
-    document_id = document.get("id", "")
-
-    if not re.fullmatch(r"[A-Za-z0-9_-]+", document_id):
-        return None
-
-    reviewed_path = GRADING_DIR / f"{document_id}.json"
-
-    if not reviewed_path.is_file():
-        return None
-
-    reviewed = json.loads(
-        reviewed_path.read_text(encoding="utf-8")
+def get_verified_grading_profile(
+    course_code,
+    term_code,
+    institution_id=None,
+):
+    loaded = load_verified_grading_documents(
+        course_code,
+        term_code,
+        SYLLABI_DIR,
+        GRADING_DIR,
+        institution_id=institution_id,
     )
 
-    if (
-        reviewed.get("document_id") != document_id
-        or reviewed.get("source_file_hash") != document.get("file_hash")
-        or not document.get("file_hash")
-    ):
+    if loaded is None:
         return None
+
+    document, reviewed = loaded
+    document_id = document["id"]
 
     items = reviewed.get("items", [])
     policies = reviewed.get("policies", [])
@@ -109,4 +94,6 @@ def get_verified_grading_profile(course_code, term_code):
         "url": document.get("url"),
         "items": verified_items,
         "policies": verified_policies,
+        "institution_id": document["institution_id"],
+        "document_type": "syllabus",
     }

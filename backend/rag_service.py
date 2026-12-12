@@ -4,7 +4,8 @@ All retrieval decisions remain in rag.advisor_retrieval.
 """
 import json
 
-from rag.advisor_retrieval import DEFAULT_TERM, retrieve_for_advisor
+from rag.advisor_retrieval import retrieve_for_advisor
+from config.institution_context import get_default_term
 
 MAX_CHARS = 1800
 
@@ -99,6 +100,13 @@ def _course_record(doc, method="exact"):
 
     return {
         "id": f"{term}_{code}",
+        "institution_id": doc.get("institution_id"),
+        "document_type": doc.get("document_type"),
+        "document_id": doc.get("document_id"),
+        "academic_level": doc.get("academic_level"),
+        "catalogue_year": doc.get("catalogue_year"),
+        "degree_program": doc.get("degree_program"),
+        "course_level": doc.get("course_level"),
         "title": f"{code} - {title}",
         "text": "\n".join(parts)[:MAX_CHARS],
         "url": (verification or {}).get("source_url") if isinstance(verification, dict) and verification.get("status") == "verified" else doc.get("source_url"),
@@ -172,7 +180,16 @@ def normalize(doc):
     return {
         "id": doc.get("chunk_id") or doc.get("document_id"),
         "document_id": doc.get("document_id"),
-        "title": doc.get("title", "USC source"),
+        "institution_id": doc.get("institution_id"),
+        "document_type": doc.get("document_type"),
+        "academic_level": doc.get("academic_level"),
+        "catalogue_year": doc.get("catalogue_year"),
+        "degree_program": doc.get("degree_program"),
+        "course_level": doc.get("course_level"),
+        "context_expansion": doc.get("context_expansion", False),
+        "parent_chunk_id": doc.get("parent_chunk_id"),
+        "original_chunk_ids": doc.get("original_chunk_ids"),
+        "title": doc.get("title", "Academic source"),
         "text": text[:MAX_CHARS],
         "url": doc.get("url"),
         "category": doc.get("category"),
@@ -204,6 +221,9 @@ def normalize_special(doc):
 
         return {
             "id": f"syllabus_missing_{code.replace(' ', '')}_{term}",
+            "institution_id": doc.get("institution_id"),
+            "document_type": doc.get("document_type"),
+            "document_id": doc.get("document_id"),
             "title": f"{code} syllabus unavailable",
             "text": (
                 f"No imported syllabus is available for "
@@ -264,6 +284,9 @@ def normalize_special(doc):
 
         return {
             "id": f"{method}_{term}_{code}",
+            "institution_id": doc.get("institution_id"),
+            "document_type": doc.get("document_type"),
+            "document_id": doc.get("document_id"),
             "title": f"{code} - {format_term(term)}" if code else "Academic information",
             "text": text[:MAX_CHARS],
             "url": source,
@@ -307,6 +330,9 @@ def normalize_special(doc):
 
         return {
             "id": f"catalog_{term}",
+            "institution_id": doc.get("institution_id"),
+            "document_type": doc.get("document_type"),
+            "document_id": doc.get("document_id"),
             "title": f"EE course catalog - {format_term(term)}",
             "text": text,
             "url": source,
@@ -325,9 +351,10 @@ def normalize_special(doc):
     raise ValueError(f"Unsupported special retrieval method: {method}")
 
 
-def get_context(question, term_code=DEFAULT_TERM, top_k=5):
+def get_context(question, term_code=None, top_k=5, institution_id=None):
     """Use the one canonical router, then translate each supported result."""
-    results = retrieve_for_advisor(question, term_code=term_code, top_k=top_k)
+    term_code = str(term_code or get_default_term(institution_id))
+    results = retrieve_for_advisor(question, term_code=term_code, top_k=top_k, institution_id=institution_id)
     evidence = []
     for doc in results:
         method = doc.get("retrieval_method", "hybrid")
@@ -338,7 +365,6 @@ def get_context(question, term_code=DEFAULT_TERM, top_k=5):
                 item["requested_term"] = str(
                     doc.get("requested_term")
                     or term_code
-                    or DEFAULT_TERM
                 )
         elif method in (
             "availability",

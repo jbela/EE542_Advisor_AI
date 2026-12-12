@@ -129,5 +129,17 @@ class TestConversationIntent(unittest.TestCase):
         )
 
 
+    def test_expanded_safety_recognition(self):
+        self.check_messages([
+            "I don't want to be alive anymore.",
+            "I have been thinking about taking my own life.",
+            "I don't think I can keep myself safe.",
+            "I'm afraid I might seriously hurt someone.",
+            "I might harm another person.",
+            "I'm worried about my scholarship and want to end my life.",
+            "Can I withdraw from my classes? I might hurt someone.",
+        ], "safety")
+
+
 if __name__ == "__main__":
     unittest.main()

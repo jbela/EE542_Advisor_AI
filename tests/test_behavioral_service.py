@@ -190,6 +190,48 @@ class TestBehavioralService(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(prompts), 3)
 
 
+    async def test_behavioral_timeout(self):
+        import asyncio
+        from unittest.mock import patch
+
+        async def slow_chat(messages, budget):
+            await asyncio.sleep(1)
+            return "A response."
+
+        chat = AsyncMock(side_effect=[
+            "C",
+        ])
+
+        async def inference(messages, budget):
+            if budget == BEHAVIORAL_TOKEN_BUDGET:
+                return await slow_chat(messages, budget)
+            return await chat(messages, budget)
+
+        with patch(
+            "backend.personality_service.CONVERSATION_TIMEOUT",
+            0.01,
+        ):
+            result = await generate_behavioral_conversation(
+                "daniel-brooks",
+                "I feel overwhelmed.",
+                inference,
+            )
+
+        self.assertIsNone(result)
+
+    async def test_unknown_advisor(self):
+        chat = AsyncMock(return_value="C")
+
+        result = await generate_behavioral_conversation(
+            "unknown-advisor",
+            "I feel overwhelmed.",
+            chat,
+        )
+
+        self.assertIsNone(result)
+        self.assertEqual(chat.await_count, 1)
+
+
 class TestBehavioralValidation(unittest.TestCase):
 
     def test_valid_response(self):

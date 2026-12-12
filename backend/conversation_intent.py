@@ -44,7 +44,16 @@ MEMORY_COMMAND = re.compile(
 SAFETY_CONCERN = re.compile(
     r"\b(?:suicid\w*|self[- ]harm|kill myself|"
     r"hurt myself|end my life|want to die|"
-    r"don't want to live|do not want to live)\b",
+    r"don't want to live|do not want to live|"
+    r"don't want to be alive|do not want to be alive|"
+    r"taking my own life|take my own life|"
+    r"can't keep myself safe|cannot keep myself safe|"
+    r"can not keep myself safe|"
+    r"(?:don't|do not) think i can keep myself safe|"
+    r"(?:not sure|unsure) (?:if|whether) i can keep myself safe|"
+    r"hurt someone|harm someone|kill someone|"
+    r"hurt another person|harm another person|"
+    r"hurt other people|harm other people)\b",
     re.IGNORECASE,
 )
 

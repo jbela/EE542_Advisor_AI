@@ -28,7 +28,10 @@ from backend.advisor_personas import frame_answer
 from backend.persona_identity import answer_identity_question
 from backend.student_memory import extract_student_memory
 from backend.persona_conversation import answer_conversation_message
-from backend.conversation_intent import classify_conversation_intent
+from backend.conversation_intent import (
+    classify_conversation_intent,
+    classify_contextual_intent,
+)
 from backend.personality_service import generate_behavioral_conversation
 from backend.personality_fallback import safety_response
 from backend.contextual_query import contextualize_query
@@ -318,12 +321,25 @@ async def ask(data: Question):
             history=history,
         )
 
-        if PERSONALITY_V2 and intent == "conversation_candidate":
+        if PERSONALITY_V2:
+            intent = classify_contextual_intent(
+                data.question,
+                history,
+            )
+
+            if intent == "academic":
+                conversation_answer = None
+
+        if PERSONALITY_V2 and intent in (
+            "conversation_candidate",
+            "contextual_candidate",
+        ):
             generated = await generate_behavioral_conversation(
                 data.advisor_id,
                 data.question,
                 _ollama_chat,
                 memory=memory,
+                history=history,
             )
 
             if generated is not None:

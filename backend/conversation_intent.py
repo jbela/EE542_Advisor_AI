@@ -120,6 +120,20 @@ def has_explicit_academic_signal(question):
     )
 
 
+
+AMBIGUOUS_DECISION = re.compile(
+    r"\b(?:"
+    r"(?:is|was|would|will) (?:that|this|it) "
+    r"(?:allowed|permitted|approved|acceptable|possible)|"
+    r"(?:would|will|could|can) (?:that|this|it) work|"
+    r"(?:can|could|should|may) i (?:do|take|use) (?:that|this|it)|"
+    r"what about (?:next|this|last) semester|"
+    r"do i qualify|am i allowed"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
 def classify_contextual_intent(question, history=None):
     """Identify possible conversational follow-ups conservatively."""
 
@@ -131,6 +145,11 @@ def classify_contextual_intent(question, history=None):
         return intent
 
     if has_explicit_academic_signal(question):
+        return "academic"
+
+    if isinstance(question, str) and AMBIGUOUS_DECISION.search(
+        normalize_message(question)
+    ):
         return "academic"
 
     if intent == "conversation_candidate":

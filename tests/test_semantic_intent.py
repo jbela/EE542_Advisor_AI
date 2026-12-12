@@ -161,5 +161,95 @@ class TestSemanticIntentService(unittest.IsolatedAsyncioTestCase):
         )
 
 
+class TestContinuationIntent(unittest.IsolatedAsyncioTestCase):
+
+    async def test_valid_labels(self):
+        from backend.semantic_intent import (
+            classify_continuation_intent,
+        )
+
+        for raw, expected in (
+            ("Y", "conversation"),
+            ("N", "uncertain"),
+            ("S", "safety"),
+        ):
+            with self.subTest(raw=raw):
+                chat = AsyncMock(return_value=raw)
+
+                result = await classify_continuation_intent(
+                    "Mostly the math.",
+                    "What has been difficult?",
+                    chat,
+                )
+
+                self.assertEqual(result, expected)
+                chat.assert_awaited_once()
+
+    async def test_invalid_output(self):
+        from backend.semantic_intent import (
+            classify_continuation_intent,
+        )
+
+        result = await classify_continuation_intent(
+            "Mostly the math.",
+            "What has been difficult?",
+            AsyncMock(return_value="Yes, definitely."),
+        )
+
+        self.assertEqual(result, "uncertain")
+
+    async def test_missing_context(self):
+        from backend.semantic_intent import (
+            classify_continuation_intent,
+        )
+
+        chat = AsyncMock()
+
+        result = await classify_continuation_intent(
+            "Mostly the math.",
+            "",
+            chat,
+        )
+
+        self.assertEqual(result, "uncertain")
+        chat.assert_not_called()
+
+    async def test_model_failure(self):
+        from backend.semantic_intent import (
+            classify_continuation_intent,
+        )
+
+        result = await classify_continuation_intent(
+            "Mostly the math.",
+            "What has been difficult?",
+            AsyncMock(side_effect=ConnectionError()),
+        )
+
+        self.assertEqual(result, "uncertain")
+
+    async def test_context_separated_from_instructions(self):
+        from backend.semantic_intent import (
+            classify_continuation_intent,
+        )
+
+        chat = AsyncMock(return_value="Y")
+
+        await classify_continuation_intent(
+            "Mostly the math.",
+            "What has been difficult?",
+            chat,
+        )
+
+        messages = chat.call_args.args[0]
+
+        self.assertEqual(messages[0]["role"], "system")
+        self.assertEqual(messages[1]["role"], "user")
+
+        self.assertIn(
+            "Latest student message: Mostly the math.",
+            messages[1]["content"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

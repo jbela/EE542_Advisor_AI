@@ -10,6 +10,8 @@ from pydantic import BaseModel, Field
 import re
 from datetime import date
 from backend.advisor_email_service import get_demo_advising_response
+from backend.reviewed_advice import find_reviewed_advice
+from config.institution_context import get_active_institution_id
 
 from backend.rag_service import get_context, format_term
 from backend.prerequisite_service import assess_prerequisite_scenario
@@ -255,6 +257,15 @@ async def _answer(data: Question):
                     "missing_citations": False,
                     "cited_source_count": int(has_evidence),
                 }
+    reviewed = find_reviewed_advice(
+        data.question,
+        institution_id=get_active_institution_id(),
+        include_demo=data.include_demo_updates,
+        on_date=data.on_date,
+    )
+
+    if reviewed is not None:
+        return reviewed
     comparison_requested = bool(re.search(
         r"\b(compare|comparison|differences?|versus|vs\.?)\b",
         question, re.IGNORECASE,

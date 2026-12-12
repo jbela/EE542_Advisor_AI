@@ -28,6 +28,9 @@ from backend.advisor_personas import frame_answer
 from backend.persona_identity import answer_identity_question
 from backend.student_memory import extract_student_memory
 from backend.persona_conversation import answer_conversation_message
+from backend.conversation_intent import classify_conversation_intent
+from backend.personality_service import generate_conversation
+from backend.personality_fallback import safety_response
 from backend.contextual_query import contextualize_query
 from backend.advisor_personas import get_persona
 from backend.question_triage import classify_question, referral_text
@@ -70,6 +73,7 @@ RETRY_NUM_PREDICT = int(os.getenv("OLLAMA_RETRY_NUM_PREDICT", "280"))
 LLM_TIMEOUT = httpx.Timeout(float(os.getenv("OLLAMA_TIMEOUT", "180")), connect=10.0)
 # Offer the academic rule checks to the LLM as tools (Ollama function calling).
 LLM_TOOLS = os.getenv("TG_LLM_TOOLS", "0") == "1"
+PERSONALITY_V2 = os.getenv("TG_PERSONALITY_V2", "0") == "1"
 MAX_TOOL_CALLS = 3
 
 log = logging.getLogger("trojan_guide")
@@ -234,8 +238,41 @@ def _response_sources(docs):
     ]
 
 
+def _conversation_response(answer, decision_status, answer_source="rule"):
+    return {
+        "answer": answer,
+        "sources": [],
+        "status": "ok",
+        "decision_status": decision_status,
+        "answer_source": answer_source,
+        "category": (
+            "specialist_referral"
+            if decision_status == "safety_support"
+            else "routine"
+        ),
+        "category_reason": (
+            "Student safety concern."
+            if decision_status == "safety_support"
+            else "Student context or conversational interaction."
+        ),
+        "referrals": [],
+        "invalid_citations": [],
+        "citations_required": False,
+        "missing_citations": False,
+        "cited_source_count": 0,
+    }
+
+
 @app.post("/ask")
 async def ask(data: Question):
+    intent = classify_conversation_intent(data.question)
+
+    if intent == "safety":
+        return _conversation_response(
+            safety_response(),
+            "safety_support",
+        )
+
     if not data.include_demo_updates:
         identity_answer = answer_identity_question(
             data.advisor_id,
@@ -280,6 +317,33 @@ async def ask(data: Question):
             data.question,
             history=history,
         )
+
+        if PERSONALITY_V2 and intent == "conversation_candidate":
+            generated = await generate_conversation(
+                data.advisor_id,
+                data.question,
+                _ollama_chat,
+                memory=memory,
+            )
+
+            if generated is not None:
+                generated_intent = generated["intent"]
+
+                if generated_intent == "safety":
+                    return _conversation_response(
+                        safety_response(),
+                        "safety_support",
+                    )
+
+                if generated_intent == "conversation":
+                    return _conversation_response(
+                        generated["answer"],
+                        "conversation_acknowledgment",
+                        answer_source="llm",
+                    )
+
+                if generated_intent in ("academic", "uncertain"):
+                    conversation_answer = None
 
         if conversation_answer is not None:
             return {

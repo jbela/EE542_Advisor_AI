@@ -146,7 +146,10 @@ AMBIGUOUS_DECISION = re.compile(
 def classify_contextual_intent(question, history=None):
     """Identify possible conversational follow-ups conservatively."""
 
-    from backend.conversation_context import prepare_personality_history
+    from backend.conversation_context import (
+        prepare_personality_history,
+        ROUTING_CONTEXT_MESSAGES,
+    )
 
     intent = classify_conversation_intent(question)
 
@@ -167,7 +170,10 @@ def classify_contextual_intent(question, history=None):
     if not isinstance(question, str) or not question.strip():
         return "academic"
 
-    context = prepare_personality_history(history)
+    context = prepare_personality_history(
+        history,
+        limit=ROUTING_CONTEXT_MESSAGES,
+    )
 
     if len(context) < 2:
         return "academic"
@@ -178,19 +184,28 @@ def classify_contextual_intent(question, history=None):
     if context[-2]["role"] != "user":
         return "academic"
 
-    previous_question = context[-2]["content"]
-
-    if classify_conversation_intent(
-        previous_question
-    ) != "conversation_candidate":
-        return "academic"
-
     previous_answer = context[-1]["content"]
-
-    if has_explicit_academic_signal(previous_answer):
-        return "academic"
 
     if re.search(r"\[\d+\]|https?://", previous_answer):
         return "academic"
 
-    return "contextual_candidate"
+    for message in reversed(context[:-1]):
+        content = message["content"]
+
+        if message["role"] == "assistant":
+            if re.search(r"\[\d+\]|https?://", content):
+                return "academic"
+            continue
+
+        if has_explicit_academic_signal(content):
+            return "academic"
+
+        previous_intent = classify_conversation_intent(content)
+
+        if previous_intent in ("safety", "identity", "memory"):
+            return "academic"
+
+        if previous_intent == "conversation_candidate":
+            return "contextual_candidate"
+
+    return "academic"

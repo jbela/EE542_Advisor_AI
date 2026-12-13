@@ -3,7 +3,11 @@ from copy import deepcopy
 
 from backend.advisor_personas import PERSONAS, frame_answer
 from backend.student_memory import extract_student_memory
-from backend.conversation_context import prepare_conversation_context
+from backend.conversation_context import (
+    prepare_conversation_context,
+    MAX_MESSAGES,
+    MAX_MESSAGE_CHARS,
+)
 
 
 class TestPersonaAdaptation(unittest.TestCase):
@@ -117,15 +121,15 @@ class TestPersonaAdaptation(unittest.TestCase):
     def test_conversation_limits(self):
         messages = [
             {"role": "user", "content": "a" * 3000}
-            for _ in range(20)
+            for _ in range(MAX_MESSAGES + 8)
         ]
 
         context = prepare_conversation_context(messages)
 
-        self.assertEqual(len(context), 12)
+        self.assertEqual(len(context), MAX_MESSAGES)
 
         for message in context:
-            self.assertEqual(len(message["content"]), 2000)
+            self.assertEqual(len(message["content"]), MAX_MESSAGE_CHARS)
 
     def test_conversation_metadata_excluded(self):
         context = prepare_conversation_context([

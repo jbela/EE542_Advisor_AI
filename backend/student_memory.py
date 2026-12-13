@@ -15,6 +15,17 @@ UNDERGRADUATE_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+COMBINED_PROFILE_PATTERN = re.compile(
+    r"(?:i am|i'm)\s+(?:an?\s+)?"
+    r"(?P<level>master'?s|graduate|phd|doctoral|"
+    r"undergraduate|bachelor'?s)\s+student"
+    r"(?:\s*,?\s+and\s+(?:i am|i'm))?"
+    r"\s+interested in\s+"
+    r"(?P<interest>[^.!?\n]{1,120})",
+    re.IGNORECASE,
+)
+
+
 INTEREST_PATTERN = re.compile(
     r"(?:i think\s+)?(?:i am|i'm)\s+(?:more\s+)?interested in\s+"
     r"([^.!?\n]{1,120})",
@@ -28,12 +39,16 @@ CAREER_PATTERN = re.compile(
 )
 
 SHORT_PATTERN = re.compile(
-    r"\b(?:keep your answers short|"
-    r"keep it concise|"
-    r"i prefer short answers|"
-    r"i prefer concise answers)\b",
+    r"(?:keep (?:your |the )?(?:answers|responses) "
+    r"(?:short|shorter|brief|concise)|"
+    r"keep it (?:short|brief|concise)|"
+    r"i prefer (?:short|shorter|brief|briefer|concise|more concise) "
+    r"(?:answers|responses|explanations)|"
+    r"please (?:be more concise|give me shorter answers))"
+    r"(?: from now on| going forward| in the future)?",
     re.IGNORECASE,
 )
+
 
 DETAILED_PATTERN = re.compile(
     r"\b(?:i prefer detailed answers|"
@@ -151,6 +166,28 @@ def extract_student_memory(history, question=""):
         ):
             continue
 
+        combined = COMBINED_PROFILE_PATTERN.fullmatch(
+            content.rstrip(".!")
+        )
+
+        if combined:
+            level = combined.group("level").lower()
+
+            memory["academic_level"] = (
+                "undergraduate"
+                if level.startswith(("undergraduate", "bachelor"))
+                else "graduate"
+            )
+
+            memory["academic_interest"] = re.sub(
+                r"\s+now$",
+                "",
+                combined.group("interest").strip(),
+                flags=re.IGNORECASE,
+            )
+
+            continue
+
         graduate = GRADUATE_PATTERN.fullmatch(
             content.rstrip(".!")
         )
@@ -170,7 +207,12 @@ def extract_student_memory(history, question=""):
         )
 
         if interest:
-            memory["academic_interest"] = interest.group(1).strip()
+            memory["academic_interest"] = re.sub(
+                r"\s+now$",
+                "",
+                interest.group(1).strip(),
+                flags=re.IGNORECASE,
+            )
 
         career = CAREER_PATTERN.fullmatch(
             content.rstrip(".!")

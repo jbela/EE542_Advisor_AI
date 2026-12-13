@@ -834,6 +834,28 @@ identity, frontend selection and fallback configurations.
 Personality behavior is independent of institution-specific academic
 knowledge. No additional models, dependencies or paid APIs are required.
 
+### Conversational reliability and student memory
+
+- Student memory uses up to 60 recent conversation messages.
+- Contextual routing examines up to 12 recent messages.
+- Personality generation retains a bounded four-message history.
+- Combined student profile statements and interest corrections are supported.
+- Communication preferences are recognized deterministically.
+- Memory recall uses student-provided information rather than retrieved
+  university documents.
+- Selective forgetting preserves unrelated student preferences.
+- Conversational uncertainty requests clarification rather than
+  automatically triggering academic retrieval.
+- Advisor personality wording does not independently determine
+  academic intent.
+- Generated academic answers are checked for recognizable unsupported
+  student coursework claims.
+- Existing academic verification, citations and safety safeguards
+  are preserved.
+
+These improvements require no additional models, dependencies,
+paid APIs or institution-specific personality rules.
+
 ### Known limitations
 
 - Student memory depends on available conversation history.

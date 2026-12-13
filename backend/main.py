@@ -34,10 +34,13 @@ from backend.advisor_personas import (
 )
 from backend.persona_identity import answer_identity_question
 from backend.student_memory import extract_student_memory
+from backend.student_grounding import unsupported_completion_claims
+from backend.conversation_context import MAX_MESSAGES
 from backend.persona_conversation import answer_conversation_message
 from backend.conversation_intent import (
     classify_conversation_intent,
     classify_contextual_intent,
+    has_explicit_academic_signal,
 )
 from backend.personality_service import generate_behavioral_conversation
 from backend.personality_fallback import (
@@ -202,7 +205,7 @@ class Question(BaseModel):
 
     conversation_history: list[ConversationMessage] = Field(
         default_factory=list,
-        max_length=12,
+        max_length=MAX_MESSAGES,
     )
 
 
@@ -337,12 +340,23 @@ async def ask(data: Question):
                 history,
             )
 
-            if intent == "academic":
+            if (
+                intent == "academic"
+                and has_explicit_academic_signal(data.question)
+            ):
                 conversation_answer = None
 
-        if PERSONALITY_V2 and intent in (
-            "conversation_candidate",
-            "contextual_candidate",
+        if (
+            PERSONALITY_V2
+            and intent in (
+                "conversation_candidate",
+                "contextual_candidate",
+            )
+            and not (
+                intent == "contextual_candidate"
+                and conversation_answer is not None
+                and not has_explicit_academic_signal(data.question)
+            )
         ):
             generated = await generate_behavioral_conversation(
                 data.advisor_id,
@@ -368,19 +382,13 @@ async def ask(data: Question):
                         answer_source="llm",
                     )
 
-                if (
-                    generated_intent == "uncertain"
-                    and intent == "contextual_candidate"
-                ):
+                if generated_intent in ("academic", "uncertain"):
                     return _conversation_response(
                         CLARIFICATION_RESPONSE,
                         "student_context_required",
                     )
 
-                if generated_intent in ("academic", "uncertain"):
-                    conversation_answer = None
-
-            elif intent == "contextual_candidate":
+            elif conversation_answer is None:
                 return _conversation_response(
                     CLARIFICATION_RESPONSE,
                     "student_context_required",
@@ -1010,6 +1018,32 @@ async def _answer(data: Question):
                 course_issues = retry_course_issues
         except (httpx.HTTPError, KeyError, ValueError):
             answer = None
+    unsupported_courses = unsupported_completion_claims(
+        answer,
+        data.question,
+    )
+
+    if unsupported_courses:
+        log.warning(
+            "Rejected unsupported student coursework claim."
+        )
+
+        return {
+            "answer": (
+                "I don't have enough information to establish which "
+                "courses you have completed. Could you clarify your "
+                "completed coursework and what you would like help with?"
+            ),
+            "sources": [],
+            "status": "review_required",
+            "decision_status": "student_context_required",
+            "answer_source": "rule",
+            "invalid_citations": [],
+            "citations_required": False,
+            "missing_citations": False,
+            "cited_source_count": 0,
+        }
+
     answer_source = "llm"
     if answer is None or coverage["missing_citations"] or course_issues:
         answer_source = "excerpt_fallback"

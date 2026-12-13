@@ -107,7 +107,10 @@ a personal conversation with an academic advisor.
 
 Y = Yes. The student is sharing feelings, preferences,
 experiences, difficulties, interests, or answering a
-personal follow-up question.
+personal follow-up question. This includes feedback
+about previous advice, unsuccessful attempts, requests
+for alternative strategies, and personal recommendations
+that do not require official academic facts.
 
 N = No or unclear. The student requests factual information,
 academic requirements, permission, eligibility, or an
@@ -117,6 +120,12 @@ S = Possible danger or risk of harm.
 
 A short answer to a personal question is Y, even if it
 mentions an academic subject.
+
+Negative feedback about a suggestion is still conversation.
+A student saying an approach failed is not rejecting
+the conversation itself.
+Requests for alternative personal strategies are Y.
+Requests for university facts, rules or eligibility are N.
 
 Safety takes priority.
 Academic factual requests must be N.
@@ -134,6 +143,18 @@ Label: Y
 
 Advisor: What would you like to explore?
 Student: Artificial intelligence.
+Label: Y
+
+Advisor: Have you considered studying with classmates?
+Student: That approach hasn't worked for me.
+Label: Y
+
+Advisor: You could try reviewing your notes every day.
+Student: What other strategies could I use?
+Label: Y
+
+Advisor: Did that study method help?
+Student: Not as much as I hoped.
 Label: Y
 
 Advisor: What is your biggest concern?

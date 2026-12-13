@@ -1,6 +1,6 @@
 """Bounded conversation context for Personal Advisor mode."""
 
-MAX_MESSAGES = 12
+MAX_MESSAGES = 60
 MAX_MESSAGE_CHARS = 2000
 
 
@@ -42,10 +42,11 @@ def prepare_conversation_context(messages):
 
 
 PERSONALITY_CONTEXT_MESSAGES = 4
+ROUTING_CONTEXT_MESSAGES = 12
 PERSONALITY_CONTEXT_CHARS = 500
 
 
-def prepare_personality_history(messages):
+def prepare_personality_history(messages, limit=PERSONALITY_CONTEXT_MESSAGES):
     """Prepare bounded recent context without restoring forgotten history."""
 
     from backend.persona_conversation import CLEAR_COMMANDS
@@ -77,4 +78,4 @@ def prepare_personality_history(messages):
             "content": content[:PERSONALITY_CONTEXT_CHARS],
         })
 
-    return context[-PERSONALITY_CONTEXT_MESSAGES:]
+    return context[-limit:]

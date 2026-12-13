@@ -1,5 +1,7 @@
 """Handle standalone student context updates without academic retrieval."""
 
+import re
+
 from backend.student_memory import extract_student_memory
 
 
@@ -135,10 +137,11 @@ def answer_conversation_message(advisor_id, question, history=None):
     }:
         return social["uncertainty"]
 
-    if normalized.rstrip("?") in {
-        "what do you remember about me",
-        "what do you know about me",
-    }:
+    if re.fullmatch(
+        r"what do you (?:still )?(?:remember|know) about me"
+        r"(?: (?:now|so far|currently|at this point))?",
+        normalized.rstrip("?"),
+    ):
         memory = extract_student_memory(history or [])
         labels = {
             "academic_level": "Academic level",

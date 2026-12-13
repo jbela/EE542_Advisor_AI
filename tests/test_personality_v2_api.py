@@ -146,27 +146,21 @@ class TestPersonalityV2API(unittest.TestCase):
             generate.assert_not_called()
             academic.assert_awaited_once()
 
-    def test_model_uncertainty_routes_to_academic(self):
+    def test_model_uncertainty_requests_clarification(self):
         with patch("backend.main.PERSONALITY_V2", True), patch(
             "backend.main.generate_behavioral_conversation",
             return_value={"intent": "uncertain", "answer": ""},
-        ), patch(
-            "backend.main._answer",
-            return_value={
-                "answer": "Verified academic answer. [1]",
-                "sources": [{"title": "Academic source"}],
-                "status": "ok",
-                "decision_status": "evidence_available",
-            },
-        ) as academic:
+        ), patch("backend.main._answer") as academic:
 
             result = self.ask("I'm confused.")
 
-            self.assertIn(
-                "Verified academic answer. [1]",
-                result["answer"],
+            self.assertEqual(
+                result["decision_status"],
+                "student_context_required",
             )
-            academic.assert_awaited_once()
+            self.assertEqual(result["sources"], [])
+            self.assertFalse(result["citations_required"])
+            academic.assert_not_called()
 
 
     def test_complete_behavioral_pipeline(self):
@@ -190,24 +184,19 @@ class TestPersonalityV2API(unittest.TestCase):
         with patch("backend.main.PERSONALITY_V2", True), patch(
             "backend.main._ollama_chat",
             return_value="A",
-        ) as chat, patch(
-            "backend.main._answer",
-            return_value={
-                "answer": "Verified academic answer. [1]",
-                "sources": [{"title": "Academic source"}],
-                "status": "ok",
-                "decision_status": "evidence_available",
-            },
-        ) as academic:
+        ) as chat, patch("backend.main._answer") as academic:
 
             result = self.ask("I feel confused.")
 
-            self.assertIn(
-                "Verified academic answer. [1]",
-                result["answer"],
+            self.assertEqual(
+                result["decision_status"],
+                "student_context_required",
             )
+            self.assertEqual(result["sources"], [])
+            self.assertFalse(result["citations_required"])
             chat.assert_awaited_once()
-            academic.assert_awaited_once()
+            academic.assert_not_called()
+
 
     def test_complete_pipeline_detects_safety(self):
         with patch("backend.main.PERSONALITY_V2", True), patch(

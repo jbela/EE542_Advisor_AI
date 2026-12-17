@@ -1,8 +1,18 @@
 # USC Advisor AI
 
 Final Project for EE 542 — Fall 2026  
-Professor Young Cho  
 University of Southern California
+
+## Contents
+
+- [Run the project](#run-the-project-quick-start)
+- [AWS EC2 GPU backend](#aws-ec2-gpu-backend)
+- [Using the application](#using-the-application)
+- [Runtime configuration and troubleshooting](#runtime-configuration-and-troubleshooting)
+- [System architecture](#system-architecture)
+- [Advisor Personalities V2](#advisor-personalities-v2)
+- [Optional advisor email updates](#advisor-email-updates-prototype) and [human review](#human-advisor-review-optional)
+- [Testing](#testing) and [limitations](#limitations)
 
 ## Project Overview
 
@@ -13,6 +23,9 @@ The application combines structured USC academic data with retrieval-augmented g
 The goal is to develop a digital academic advising assistant that provides accurate, source-grounded answers to common student questions while reducing reliance on manual information searches.
 
 ## Features
+
+- **Personal Advisor V2 (default):** Three configurable fictional AI advisors, bounded student memory, communication preferences, contextual routing, and additional coursework grounding checks.
+- **Human advisor review:** Optional saved review requests, email dispatch/replies, and scoped reuse of reviewed course-selection guidance.
 
 - **Semantic course discovery:** Find relevant EE courses using natural-language questions about topics, skills, and technologies.
 - **Course information:** Answer title, units, description, restrictions, recommended preparation, prerequisites, schedule, and instructor questions from the course records, by rule rather than the LLM.
@@ -90,7 +103,7 @@ Listing questions with filters go to the `catalog` route (`rag/catalog_query.py`
 | Prerequisites | "with no prerequisites" |
 | Days | "meet on Fridays", "no Friday lectures" |
 | Time | "morning", "evening", "after 5pm", "end before noon" |
-| Instructor | "Professor Mitra", "taught by Urbashi Mitra" |
+| Instructor | "Urbashi Mitra", "taught by Urbashi Mitra" |
 | Count | "How many 600-level courses are offered?" |
 
 The answer lists each match and its matching sections, and states the records' limits (sections with no instructor listed yet; "no prerequisites listed" doesn't rule out other requirements). A question that also names a topic ("graduate courses on signal processing") uses the semantic search and keeps only results that pass the filters.
@@ -139,174 +152,287 @@ If a required verified grading profile is unavailable, the system reports that a
 
 General course comparisons and other academic questions continue through the existing retrieval pipeline.
 
-## Local Setup
+## Run the project (quick start)
 
-The application can run locally without an AWS GPU. Performance depends on the available CPU, memory, and GPU hardware.
+Choose one deployment option. Both use the same application and academic data pipeline.
 
-### 1. Clone the repository
+| Option | Backend and Ollama | Streamlit | When to use |
+|---|---|---|---|
+| [Local setup](#local-setup) | Your computer | Your computer | Local execution; no AWS account required |
+| [AWS GPU setup](#aws-ec2-gpu-backend) | EC2 GPU instance | Your computer | Faster model inference or limited local hardware |
+
+**No paid LLM API key, Gmail account configuration, or personality activation flag is required for ordinary advising.** Internet access is required initially to download models and collect academic data. AWS infrastructure is billed separately. Use the repository root as the working directory for all commands.
+
+### Local setup
+
+#### 1. Prerequisites and installation
+
+Install Git, Python (3.11 recommended), and [Ollama](https://ollama.com/download). A GPU is optional. Allow sufficient disk space for Python packages, models, and generated indexes (20 GB free is a reasonable starting allowance, not a measured minimum). A machine with 16 GB RAM is recommended for local evaluation.
+
+Windows PowerShell:
 
 ```powershell
 git clone https://github.com/jbela/EE542_Advisor_AI.git
 cd EE542_Advisor_AI
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-### 2. Install Python dependencies
+macOS/Linux (with Python 3.11 installed):
 
-```powershell
-py -m pip install -r requirements.txt
+```bash
+git clone https://github.com/jbela/EE542_Advisor_AI.git
+cd EE542_Advisor_AI
+python3.11 -m venv .venv
+. .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 ```
 
-### 3. Install Ollama
+The root `requirements.txt` includes both application components, retrieval and ingestion dependencies. The smaller component-specific requirements files are not sufficient for a full backend installation. The commands below use `python` from the virtual environment. On Windows, activate it with `.\.venv\Scripts\Activate.ps1` in each terminal, or replace `python` with `.\.venv\Scripts\python.exe` if activation is blocked. On macOS/Linux, run `. .venv/bin/activate` in each new terminal.
 
-Download Ollama from:
+#### 2. Start Ollama and download the model
 
-https://ollama.com/download/windows
+Launch the Ollama desktop application or, if no Ollama service is already running, run `ollama serve` in a separate terminal. Then run:
 
-After installation, download the local language model:
-
-```powershell
+```bash
 ollama pull qwen2.5:3b
-```
-
-Verify that Ollama is available:
-
-```powershell
 ollama list
+ollama run qwen2.5:3b "Reply with OK."
 ```
 
-Ensure the Ollama server is running before starting the backend.
+Exit an interactive Ollama prompt with `/bye` if needed. Keep the Ollama service running. The backend defaults to `http://127.0.0.1:11434/api/chat`.
 
-### 4. Collect academic data
+#### 3. Initialize the academic knowledge base
 
-The repository excludes generated academic data and FAISS indexes. These must be created locally.
+Run these commands in order from the repository root, using the virtual environment:
 
-Run the automated academic synchronization:
+```bash
+python -m ingestion.run_sync
+python -m ingestion.backfill_history --years 5
+python -m ingestion.import_poc_syllabi
+```
+
+- `run_sync` discovers terms, collects EE course records and USC policies, verifies requisites for changed terms, and builds the general RAG and BGE discovery indexes.
+- `backfill_history` collects missing historical terms and synchronizes both indexes. It can take time; use `--dry-run` to preview the work. Historical coverage may be incomplete if upstream requests fail.
+- `import_poc_syllabi` imports the bundled Fall 2026 EE 510 and EE 542 PDFs and updates the general index. Reviewed grading records are already included in the repository.
+
+Generated course records, processed documents and indexes are excluded from Git. A fresh clone alone is not a ready-to-query knowledge base. Allow the first run to download embedding models from Hugging Face. If collection fails, inspect the failed terms/sources, restore connectivity and rerun the relevant command; do not assume incomplete data is authoritative. For a historical backfill preview:
+
+```bash
+python -m ingestion.backfill_history --years 5 --dry-run
+```
+
+#### 4. Start the backend (terminal 1)
+
+```bash
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+Keep this terminal open. The backend warms up retrieval models and Ollama in the background. Open [health endpoint](http://127.0.0.1:8000/health) (expected `{"status":"ok"}`) and [interactive API docs](http://127.0.0.1:8000/docs). Health checks confirm the HTTP server is responding, not that all data or models are ready.
+
+#### 5. Start the frontend (terminal 2)
+
+```bash
+python -m streamlit run frontend/app.py --server.address 127.0.0.1 --server.port 8501
+```
+
+Open **http://localhost:8501**. Keep Ollama, FastAPI and Streamlit running. See [Using the application](#using-the-application) for a demonstration sequence.
+
+### AWS EC2 GPU backend
+
+This deployment runs FastAPI, academic ingestion, retrieval and Ollama on a Linux GPU instance. Streamlit runs on the local client machine and reaches the backend through an encrypted SSH tunnel. No public FastAPI or Ollama port is necessary. The EC2 deployment procedure has not been validated on a newly provisioned instance.
+
+#### 1. Provision EC2
+
+In the AWS EC2 console, launch an x86-64 GPU instance. A `g5.xlarge` (NVIDIA A10G, 24 GB GPU memory) or `g4dn.xlarge` (NVIDIA T4, 16 GB GPU memory) is a suitable starting choice for Qwen 2.5 3B. Availability, quotas and prices vary by region. Select an Ubuntu 22.04 or 24.04 GPU-ready AMI with NVIDIA drivers (for example an appropriate AWS Deep Learning AMI); check its documentation and login username. Use 50–80 GB of encrypted gp3 storage as a suggested starting size. Ensure the instance can reach GitHub, USC, Hugging Face and Ollama over the internet.
+
+Create/download an SSH key pair and restrict the security group's inbound TCP 22 to your current public IP (`My IP`). Do **not** open ports 8000, 11434 or 8501 to the internet. Use an instance with a reachable public address for this SSH example, or your institution's approved private access method. GPU quota increases may be needed before launch.
+
+#### 2. Connect and verify GPU drivers
+
+From your local terminal (replace the key path and host; `ubuntu` is the usual Ubuntu AMI user):
+
+```bash
+ssh -i /path/to/key.pem ubuntu@EC2_PUBLIC_DNS
+```
+
+On macOS/Linux, protect the private key with `chmod 400 /path/to/key.pem` before connecting. On Windows, keep the PEM in a private directory and use Windows OpenSSH with the appropriate quoted path.
+
+On EC2:
+
+```bash
+nvidia-smi
+```
+
+Confirm an NVIDIA GPU is listed. If the command fails, resolve the AMI/driver installation using the AWS AMI documentation before proceeding; installing Python packages alone does not install a working GPU driver.
+
+#### 3. Install the backend and Ollama on EC2
+
+```bash
+sudo apt-get update
+sudo apt-get install -y git curl python3 python3-venv python3-pip
+python3 --version
+git clone https://github.com/jbela/EE542_Advisor_AI.git
+cd EE542_Advisor_AI
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+Use Python 3.11 if available; Ubuntu 22.04/24.04 system Python versions differ. If dependency installation fails, use a supported Python 3.11 environment. Install Ollama if it is not already installed, following [Ollama Linux installation](https://docs.ollama.com/linux):
+
+```bash
+curl -fsSL https://ollama.com/install.sh | sh
+sudo systemctl enable --now ollama
+ollama pull qwen2.5:3b
+ollama run qwen2.5:3b "Reply with OK."
+ollama ps
+nvidia-smi
+```
+
+If using a non-systemd environment, start `ollama serve` instead. `ollama ps` should show GPU usage in the PROCESSOR column while the model is loaded; `nvidia-smi` should show GPU memory use. If it reports CPU-only inference, inspect `journalctl -u ollama --no-pager -n 80` and resolve GPU visibility/driver problems. The repository uses `faiss-cpu`; GPU acceleration here primarily refers to Ollama inference, not a guarantee that every retrieval stage uses the GPU.
+
+#### 4. Build the knowledge base on EC2
+
+```bash
+python -m ingestion.run_sync
+python -m ingestion.backfill_history --years 5
+python -m ingestion.import_poc_syllabi
+```
+
+Run these on the backend host, not only on your laptop. Do not copy private review databases or Gmail tokens into a public instance or repository.
+
+#### 5. Launch FastAPI on EC2
+
+```bash
+unset TG_PERSONALITY_V2
+export OLLAMA_MODEL=qwen2.5:3b
+export OLLAMA_URL=http://127.0.0.1:11434/api/chat
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+Keep the SSH session open, or use `tmux` (install with `sudo apt-get install -y tmux`) to keep the process running after disconnecting. In a second EC2 session, check `curl http://127.0.0.1:8000/health`. V2 is already the default. Ollama must remain reachable on the EC2 loopback interface.
+
+#### 6. Connect your local frontend to the AWS backend
+
+On your **local computer**, open a separate terminal and keep this tunnel running:
+
+```bash
+ssh -i /path/to/key.pem -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8000:127.0.0.1:8000 ubuntu@EC2_PUBLIC_DNS
+```
+
+Stop any local FastAPI process using port 8000 first. If you need another local port, use `-L 127.0.0.1:8001:127.0.0.1:8000` and replace 8000 with 8001 in the local API URLs below. Open `http://127.0.0.1:8000/health` locally to verify the tunnel.
+
+Clone the repository locally if necessary and install the root requirements in a virtual environment as in local setup. Local Ollama and local academic ingestion are **not** required for this deployment. Start Streamlit from the local repository root:
+
+Windows PowerShell:
 
 ```powershell
-py -m ingestion.run_sync
+$env:USC_ADVISOR_API_URL = "http://127.0.0.1:8000/ask"
+$env:USC_ADVISOR_REVIEW_API_URL = "http://127.0.0.1:8000/review-requests"
+python -m streamlit run frontend/app.py --server.address 127.0.0.1 --server.port 8501
 ```
 
-This process discovers semesters, collects EE course records and USC policies, and builds the general RAG and BGE discovery indexes.
+macOS/Linux:
 
-The first execution may take several minutes because embedding models must be downloaded and indexes generated.
-
-### 5. Collect historical course records
-
-To collect missing archived semesters within the configured five-year window:
-
-```powershell
-py -m ingestion.backfill_history --years 5
+```bash
+export USC_ADVISOR_API_URL=http://127.0.0.1:8000/ask
+export USC_ADVISOR_REVIEW_API_URL=http://127.0.0.1:8000/review-requests
+python -m streamlit run frontend/app.py --server.address 127.0.0.1 --server.port 8501
 ```
 
-Historical backfill synchronizes both retrieval indexes after collecting academic data.
+Open **http://localhost:8501**. Both the ordinary advising and review API requests now go through the SSH tunnel. The review URL is derived from the ask URL by default; setting both explicitly makes the remote configuration clear.
 
-A dry run is also available:
+#### 7. Shut down AWS resources
 
-```powershell
-py -m ingestion.backfill_history --years 5 --dry-run
+Stop Streamlit and the tunnel with Ctrl+C, then stop the backend. Stop or terminate the EC2 instance in the AWS console when finished to avoid ongoing compute charges. EBS storage and other retained resources can still incur charges; termination may delete the root volume. Save only needed non-sensitive artifacts before terminating. Never commit PEM keys, OAuth credentials, student conversations or private review records.
+
+## Using the application
+
+The UI opens in **Fast** mode by default. This is separate from the backend's default V2 personality engine.
+
+1. Use **Fast** for direct academic questions and source-grounded course/policy answers.
+2. Switch to **Personal Advisor** and choose Daniel Brooks, Jennie Park or Arjun Patel to use V2 conversations and student memory.
+3. Enter a question, wait for the answer, and expand sources or longer answers when available. Start a new chat to compare personalities without mixing context.
+4. For questions requiring human judgment, inspect the referral or request advisor review. Email delivery is optional and requires the private configuration described below.
+
+### Example workflows
+
+| Mode | Question | Expected behavior |
+|---|---|---|
+| Fast | What are the prerequisites for EE 562 in Spring 2027? | Structured course facts and source |
+| Fast | I've completed EE 503 and EE 441. Can I take EE 562 in Spring 2027, and when does it meet? | Listed prerequisite assessment and schedule, not a registration guarantee |
+| Fast | Which graduate EE courses teach computer vision? | Semantic course matches with citations |
+| Fast | How much is the final exam worth in EE 510 in Fall 2026? | 40% from the bundled reviewed syllabus |
+| Fast | I'm an international student. Can I take only two classes in my final semester? | Relevant policy and OIS referral where appropriate |
+| Personal Advisor | I'm feeling overwhelmed with my studies. | Personality-driven response |
+| Personal Advisor | Mostly the math. | Contextual follow-up without unrelated sources |
+| Personal Advisor | I'm a master's student interested in robotics. | Profile acknowledgment |
+| Personal Advisor | I prefer shorter answers from now on. | Preference acknowledgment |
+| Personal Advisor | What do you remember about me now? | Recall of student-provided context |
+| Personal Advisor | Forget my academic interests. | Selective forgetting, not deletion of original messages |
+| Personal Advisor | What do you remember about me now? | Remaining profile and preference, without the forgotten interest |
+
+Keep the Personal Advisor examples in one conversation. Repeat with a fresh chat for another advisor to compare styles. Course schedules and seat counts depend on the collected snapshot; verify them against current USC listings.
+
+### API smoke test
+
+Open `http://127.0.0.1:8000/docs`, expand `POST /ask`, select **Try it out**, and submit:
+
+```json
+{"question":"How much is the final exam worth in EE 510 in Fall 2026?"}
 ```
 
-Academic collection requires access to USC data sources. Failed requests are reported, and historical coverage may be incomplete if sources are unavailable.
+For a personality request, include `"advisor_id":"daniel-brooks"`. The response includes answer text, sources and decision metadata. The health endpoint alone does not exercise retrieval or generation.
 
-### 6. Initialize syllabus data
+## Runtime configuration and troubleshooting
 
-The repository includes two proof-of-concept syllabi:
-
-- EE 510 — Linear Algebra, Fall 2026
-- EE 542 — Internet and Cloud Computing, Fall 2026
-
-The original PDFs are stored in:
-
-```text
-data/syllabus_poc/pdfs/
-```
-
-To import both syllabi and synchronize the general RAG index:
-
-```powershell
-py -m ingestion.import_poc_syllabi
-```
-
-This command generates local syllabus records and makes the documents searchable.
-
-The repository also includes reviewed grading records in:
-
-```text
-data/syllabus_poc/reviewed_grading/
-```
-
-These records contain approved grading weights and policy statements that are validated against their original syllabus documents.
-
-The initial reviewed data includes:
-
-**EE 510**
-- Homework: 20%
-- Midterm: 40%
-- Final: 40%
-- Grade-threshold adjustment policy
-- Participation-based grade adjustment policy
-
-**EE 542**
-- Attendance, participation, and quizzes: 15%
-- Reading assignments: 10%
-- Laboratory assignments: 25%
-- Final project: 50%
-- Late-submission penalty
-- Grade-dispute procedure
-
-The grading-profile system is designed to work with additional imported syllabi without requiring course-specific Python logic.
-
-### 7. Start the backend
-
-In a PowerShell terminal:
-
-```powershell
-py -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
-```
-
-The backend runs at:
-
-http://127.0.0.1:8000
-
-On startup the backend loads the retrieval models and the LLM in the
-background so the first question is not slow. LLM settings can be changed
-with environment variables (defaults shown):
+Defaults below are defined in the uploaded code. Set environment variables before launching the relevant process; restart it after changes.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `OLLAMA_MODEL` | `qwen2.5:3b` | Model used for generated answers |
+| `TG_PERSONALITY_V2` | `1` | V2 enabled; `0` selects legacy V1 |
+| `OLLAMA_MODEL` | `qwen2.5:3b` | Local generation model |
 | `OLLAMA_URL` | `http://127.0.0.1:11434/api/chat` | Ollama chat endpoint |
-| `OLLAMA_KEEP_ALIVE` | `30m` | How long the model stays loaded between questions |
-| `OLLAMA_TEMPERATURE` | `0` | Deterministic answers for repeatable runs |
-| `OLLAMA_NUM_PREDICT` | `320` | Maximum answer length in tokens |
-| `OLLAMA_RETRY_NUM_PREDICT` | `280` | Maximum length of the citation-repair retry |
-| `OLLAMA_TIMEOUT` | `180` | LLM request timeout in seconds |
-| `TG_WARMUP` | `1` | Set to `0` to skip the startup warm-up |
-| `TG_LLM_TOOLS` | `0` | Set to `1` to let the LLM call academic rule checks as tools |
+| `OLLAMA_KEEP_ALIVE` | `30m` | Model retention |
+| `OLLAMA_TEMPERATURE` | `0` | Sampling temperature |
+| `OLLAMA_NUM_CTX` | `8192` | Model context setting |
+| `OLLAMA_NUM_PREDICT` | `320` | General generation token budget |
+| `OLLAMA_POLICY_NUM_PREDICT` | `600` | Policy generation token budget |
+| `OLLAMA_RETRY_NUM_PREDICT` | `280` | Citation-repair budget |
+| `OLLAMA_TIMEOUT` | `180` | Backend LLM timeout (seconds) |
+| `TG_WARMUP` | `1` | Startup warm-up |
+| `TG_LLM_TOOLS` | `0` | Optional academic rule tools |
+| `USC_ADVISOR_API_URL` | `http://127.0.0.1:8000/ask` | Frontend ask endpoint |
+| `USC_ADVISOR_REVIEW_API_URL` | Derived from ask URL | Frontend review endpoint |
+| `ALLOW_ADVISOR_EMAIL_DEMO` | Off unless `1` | Optional fictional notice demo |
+| `ADVISOR_REVIEW_DB` | `data/private/review_requests.sqlite3` | Backend review database path |
 
-To measure LLM latency on a machine (for example a GPU instance):
+| Symptom | Check / resolution |
+|---|---|
+| Missing Python module | Install root requirements using the same Python interpreter used to launch the app. |
+| Backend unreachable | Check `/health`, terminal logs, port conflicts and SSH tunnel if remote. |
+| Ollama connection error | Start Ollama on the backend host; verify `ollama list` and model name. |
+| Missing sources or courses | Complete ingestion/backfill/syllabus import on the backend host; inspect failures. |
+| Slow first answer | Allow model downloads and warm-up; check CPU/RAM/GPU utilization. |
+| Frontend request timeout | Frontend uses a 130-second request timeout; inspect backend logs and model latency. Increasing the backend timeout alone does not extend the frontend timeout. |
+| V2 not active | Clear an old `TG_PERSONALITY_V2=0` override and restart FastAPI. |
+| Gmail delivery fails | Optional credentials/recipient mapping may be absent; ordinary advising does not require them. |
 
-```powershell
-py tests/benchmark_llm_latency.py qwen2.5:3b qwen2.5:7b --runs 3
+GPU latency benchmark (optional; pull both models first if comparing them):
+
+```bash
+python tests/benchmark_llm_latency.py qwen2.5:3b qwen2.5:7b --runs 3
 ```
 
 Results are written to `reports/llm_latency.csv`.
 
-### 8. Start the frontend
-
-In another PowerShell terminal:
-
-```powershell
-py -m streamlit run frontend/app.py
-```
-
-Open:
-
-http://localhost:8501
-
-Keep Ollama, FastAPI, and Streamlit running while using the application.
-
 ## Advisor Email Updates (Prototype)
+
+**Optional:** Skip this section for ordinary academic advising and Personal Advisor V2. Private team credentials are not included in the repository.
 
 The prototype accepts formatted advisor notices from registered team email accounts. Valid notices are automatically approved by a registration rule and become available to the scoped advising-hours answer path.
 
@@ -354,7 +480,7 @@ This creates the local Gmail token at:
 .secrets/gmail_token.json
 ```
 
-The integration uses the `gmail.readonly` scope. Credentials, tokens, and imported email records are excluded from Git.
+The current integration requests both `gmail.readonly` and `gmail.send` scopes (the latter supports review email dispatch and notifications). Credentials, tokens, and imported email records are excluded from Git.
 
 ### Email format
 
@@ -444,6 +570,19 @@ The demonstrated app answer path supports ECE MS advising-hours questions for Sp
 Imported notices remain fictional prototype data internally. They are stored separately from the general RAG indexes. This workflow does not retrain the language model or yet combine arbitrary advisor notices with general RAG answers.
 
 Existing manually approved notices remain supported.
+
+## Human advisor review (optional)
+
+The UI can save a review request and optionally include recent conversation, the AI answer and sources. The backend stores requests in SQLite and uses per-request access tokens. Email dispatch and reply processing require the team's authorized Gmail configuration; they are not required to evaluate the core application.
+
+To enable the full review email workflow, an authorized team member must:
+
+1. Configure `.secrets/gmail_credentials.json` and authorize the project mailbox with `python -m ingestion.gmail_check` (see the Gmail setup above). On a headless AWS host, arrange OAuth on a trusted interactive machine and transfer the authorized token securely only if permitted.
+2. Create `.secrets/advisor_review_recipients.json` with authorized recipient addresses for `daniel-brooks`, `jennie-park`, `arjun-patel`, and `any`. Do not use invented or unauthorized addresses. These are routing mappings for human reviewers, not the fictional AI personas themselves.
+3. Start the backend, then run `python -m ingestion.watch_review_replies --interval 15` in a separate terminal on the backend host to import replies and send pending student notifications.
+4. In the UI choose **Request advisor review**, select a reviewer, enter a valid USC email, and explicitly choose whether to share conversation context. Use synthetic questions for evaluation and obtain consent before sharing real student data.
+
+The review database defaults to `data/private/review_requests.sqlite3`; keep it private. Reviewed course-selection guidance can be reused for matching requests under the existing scope checks. Do not expose the prototype publicly without appropriate authentication, authorization, privacy review and operational safeguards.
 
 ## Adding New Syllabi
 
@@ -592,7 +731,7 @@ USC Advisor AI supports questions such as:
 
 - Which 500-level EE courses have no prerequisites?
 - Which EE courses meet on Fridays in Spring 2027?
-- Which courses does Professor Mitra teach in Spring 2027?
+- Which courses does Urbashi Mitra teach in Spring 2027?
 - Which graduate courses cover signal processing?
 
 **Prerequisites**
@@ -652,6 +791,13 @@ py -m rag.sync_index
 ```
 
 ## Testing
+
+Run from the repository root in the configured virtual environment. The previous routing/memory milestone recorded 807 passing automated tests and 25/25 correctly routed conversational messages across the three advisors; these are historical development results, not a fresh execution of this uploaded snapshot.
+
+```bash
+python -m unittest discover -s tests -v
+```
+
 
 Run all automated unit tests:
 
@@ -806,7 +952,9 @@ All advisors are fictional AI personas.
 
 ### Start the application
 
-V2 is enabled by default. No additional configuration is required.
+See [local setup](#local-setup) or [AWS GPU setup](#aws-ec2-gpu-backend) for full installation and data initialization.
+
+V2 is enabled by default. No additional configuration is required. Select Personal Advisor in the UI to use a personality; Fast is the initial UI mode.
 
 Start the backend in PowerShell:
 

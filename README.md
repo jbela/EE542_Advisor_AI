@@ -2,6 +2,7 @@
 
 Final Project for EE 542 — Fall 2026  
 University of Southern California
+Authors: Jia Belanger, Isabel Herrero Estrada, Ellie Roh
 
 ## Contents
 
